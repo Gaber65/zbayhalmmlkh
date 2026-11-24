@@ -39,6 +39,7 @@ class CheckoutCubit extends Cubit<CheckoutState> {
     bool? redeemPoints,
     String? slaughterDate,
     String? slaughterTime,
+    String? contactPhone,
   }) async {
     emit(CheckoutLoading());
     final effectiveCouponCode = (couponCode != null && couponCode.isNotEmpty)
@@ -55,6 +56,7 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       redeemPoints: redeemPoints,
       slaughterDate: slaughterDate,
       slaughterTime: slaughterTime,
+      contactPhone: contactPhone,
     );
     result.fold(
       (failure) => emit(CheckoutError(failure.error.message)),

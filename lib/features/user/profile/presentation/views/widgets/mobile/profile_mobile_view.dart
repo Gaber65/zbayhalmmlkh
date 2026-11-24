@@ -17,8 +17,6 @@ import 'package:dhabayih_lmamlaka/features/shared/auth/presentation/manager/auth
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/profile_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/profile_state.dart';
 import 'package:dhabayih_lmamlaka/core/utils/whatsapp_helper.dart';
-import 'package:dhabayih_lmamlaka/features/shared/auth/domain/entities/user_type.dart';
-import 'package:dhabayih_lmamlaka/features/shared/auth/presentation/manager/auth_state.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../edit_profile_bottom_sheet.dart';
 import '../delete_account_dialog.dart';
@@ -144,7 +142,7 @@ class ProfileMobileView extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    isAr ? '🇬🇧 EN' : '🇸🇦 AR',
+                    isAr ? 'EN' : 'عربي',
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -251,7 +249,6 @@ class ProfileMobileView extends StatelessWidget {
   }
 
   Widget _buildLoadedBody(BuildContext context, UserProfile profile) {
-    final authState = context.read<AuthCubit>().state;
     final avatar = profile.avatarUrl.isNotEmpty
         ? (profile.avatarUrl.startsWith('http')
               ? profile.avatarUrl
@@ -259,195 +256,319 @@ class ProfileMobileView extends StatelessWidget {
         : '';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 10),
-          Center(
-            child: Column(
-              children: [
-                ProfileAvatarHighlight(
-                  radius: 50,
-                  ringGap: 3,
-                  ringWidth: 3.5,
-                  child: CircleAvatar(
-                    radius: 50,
-                    backgroundImage: avatar.isNotEmpty
-                        ? NetworkImage(avatar)
-                        : null,
-                    child: avatar.isEmpty
-                        ? Icon(
-                            Icons.person,
-                            size: 50,
-                            color: colorScheme.onPrimary,
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  profile.name,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  profile.email,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // Highlights Strip
-          ProfileHighlightsStrip(profile: profile),
-
-          const SizedBox(height: 20),
+          // 1. Compact User Profile Card with integrated Edit action
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.15),
+                color: colorScheme.outlineVariant.withValues(alpha: 0.35),
               ),
             ),
-            child: Column(
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => showKingdomWalletSheet(
-                          context,
-                          balance: 0,
-                          loyaltyPoints: profile.loyaltyPoints,
+                GestureDetector(
+                  onTap: () => EditProfileBottomSheet.show(context, profile),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ProfileAvatarHighlight(
+                        radius: 34,
+                        ringGap: 2.5,
+                        ringWidth: 2.5,
+                        child: CircleAvatar(
+                          radius: 34,
+                          backgroundImage:
+                              avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                          child: avatar.isEmpty
+                              ? Icon(
+                                  Icons.person_rounded,
+                                  size: 34,
+                                  color: colorScheme.onPrimary,
+                                )
+                              : null,
                         ),
-                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      Positioned(
+                        bottom: -2,
+                        right: isAr ? null : -2,
+                        left: isAr ? -2 : null,
                         child: Container(
-                          padding: const EdgeInsets.all(12),
+                          width: 24,
+                          height: 24,
                           decoration: BoxDecoration(
-                            color: colorScheme.surface.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(14),
+                            color: colorScheme.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: colorScheme.surface,
+                              width: 2,
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primary.withValues(alpha: 0.12),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  Icons.account_balance_wallet_rounded,
-                                  color: colorScheme.primary,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isAr ? 'رصيد المحفظة' : 'Wallet Balance',
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    Text(
-                                      isAr ? 'شحن المحفظة' : 'Top Up',
-                                      style: theme.textTheme.titleSmall?.copyWith(
-                                        color: colorScheme.primary,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          child: Icon(
+                            Icons.edit_rounded,
+                            size: 12,
+                            color: colorScheme.onPrimary,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => showKingdomLoyaltySheet(
-                          context,
-                          balance: 0,
-                          loyaltyPoints: profile.loyaltyPoints,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surface.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFC59A3F).withValues(alpha: 0.16),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.card_giftcard_rounded,
-                                  color: Color(0xFFC59A3F),
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isAr ? 'المكافآت والولاء' : 'Rewards',
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    Text(
-                                      S.of(context).points_count(profile.loyaltyPoints),
-                                      style: theme.textTheme.titleSmall?.copyWith(
-                                        color: const Color(0xFF9B7436),
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
                         ),
                       ),
+                      if (profile.email.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          profile.email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (profile.phone.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            profile.phone,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => EditProfileBottomSheet.show(context, profile),
+                  style: TextButton.styleFrom(
+                    backgroundColor: colorScheme.primary.withValues(alpha: 0.1),
+                    foregroundColor: colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                  ],
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: Text(
+                    isAr ? 'تعديل' : 'Edit',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 28),
-          Align(
-            alignment: isAr ? Alignment.centerRight : Alignment.centerLeft,
-            child: Text(
-              S.of(context).general_settings,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+
+          const SizedBox(height: 14),
+
+          // 2. Wallet & Loyalty Strip
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => showKingdomWalletSheet(
+                    context,
+                    balance: 0,
+                    loyaltyPoints: profile.loyaltyPoints,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: colorScheme.primary.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.account_balance_wallet_rounded,
+                            color: colorScheme.primary,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr ? 'المحفظة' : 'Wallet',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Text(
+                                isAr ? 'شحن الرصيد' : 'Top Up',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  onTap: () => showKingdomLoyaltySheet(
+                    context,
+                    balance: 0,
+                    loyaltyPoints: profile.loyaltyPoints,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC59A3F).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFFC59A3F).withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFC59A3F).withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.card_giftcard_rounded,
+                            color: Color(0xFFC59A3F),
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr ? 'نقاط الولاء' : 'Rewards',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Text(
+                                S.of(context).points_count(profile.loyaltyPoints),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: const Color(0xFF9B7436),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+
+          const SizedBox(height: 14),
+
+          // 3. Quick Actions 3-Column Grid (Orders, Favorites, Addresses)
+          Row(
+            children: [
+              Expanded(
+                child: _buildQuickActionTile(
+                  context,
+                  icon: Icons.receipt_long_rounded,
+                  label: S.of(context).order_history,
+                  onTap: () => context.push(Routes.orders),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildQuickActionTile(
+                  context,
+                  icon: Icons.favorite_border_rounded,
+                  label: isAr ? 'المفضلة' : 'Favorites',
+                  onTap: () => context.push(Routes.favorites),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildQuickActionTile(
+                  context,
+                  icon: Icons.location_on_outlined,
+                  label: S.of(context).saved_addresses,
+                  onTap: () => context.push(Routes.addresses),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // 4. User Highlights Strip
+          ProfileHighlightsStrip(profile: profile),
+
+          const SizedBox(height: 18),
+
+          // 5. Preferences (Language & Theme)
+          _buildSectionLabel(
+            context,
+            S.of(context).general_settings,
+          ),
+          const SizedBox(height: 8),
           _buildSettingsSection(
             context,
             children: [
@@ -455,20 +576,20 @@ class ProfileMobileView extends StatelessWidget {
                 context,
                 icon: Icons.language_rounded,
                 title: S.of(context).app_language,
-                subtitle: isAr ? S.of(context).arabic : S.of(context).english,
                 trailing: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 4,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
+                    color: colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    isAr ? '🇬🇧 EN' : '🇸🇦 AR',
+                    isAr ? 'EN' : 'عربي',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -476,102 +597,80 @@ class ProfileMobileView extends StatelessWidget {
                   final targetLang = isAr ? 'en' : 'ar';
                   context.read<AppCubit>().changeLanguage(targetLang);
                   context.read<ProfileCubit>().updateProfile(
-                    preferredLanguage: targetLang,
-                  );
+                        preferredLanguage: targetLang,
+                      );
                 },
               ),
-              const Divider(height: 1),
+              const Divider(height: 1, indent: 56),
               _buildSettingsTile(
                 context,
                 icon: isDark
                     ? Icons.dark_mode_rounded
                     : Icons.light_mode_rounded,
                 title: S.of(context).dark_mode,
-                subtitle: isDark
-                    ? S.of(context).enabled
-                    : S.of(context).disabled,
                 trailing: Switch(
                   value: isDark,
                   onChanged: (val) {
                     context.read<AppCubit>().toggleTheme();
                     context.read<ProfileCubit>().updateProfile(
-                      preferredTheme: val ? 'dark' : 'light',
-                    );
+                          preferredTheme: val ? 'dark' : 'light',
+                        );
                   },
                   activeTrackColor: colorScheme.primary,
                 ),
                 onTap: () {
                   context.read<AppCubit>().toggleTheme();
                   context.read<ProfileCubit>().updateProfile(
-                    preferredTheme: !isDark ? 'dark' : 'light',
-                  );
+                        preferredTheme: !isDark ? 'dark' : 'light',
+                      );
                 },
               ),
             ],
           ),
-          const SizedBox(height: 20),
+
+          const SizedBox(height: 18),
+
+          // 6. Support & Info (Clean single-line items)
+          _buildSectionLabel(
+            context,
+            isAr ? 'الدعم والمعلومات' : 'Support & Info',
+          ),
+          const SizedBox(height: 8),
           _buildSettingsSection(
             context,
             children: [
               _buildSettingsTile(
                 context,
-                icon: Icons.person_outline_rounded,
-                title: S.of(context).edit_profile,
-                onTap: () => EditProfileBottomSheet.show(context, profile),
-              ),
-              _buildSettingsTile(
-                context,
-                icon: Icons.favorite_border_rounded,
-                title: isAr ? 'المفضلة' : 'Wishlist & Favorites',
-                subtitle: isAr ? 'الذبائح والمنتجات المحفوظة' : 'Your saved products',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                onTap: () => context.push(Routes.favorites),
-              ),
-              const Divider(height: 1),
-              _buildSettingsTile(
-                context,
-                icon: Icons.history_rounded,
-                title: S.of(context).order_history,
-                onTap: () => context.push(Routes.orders),
-              ),
-              const Divider(height: 1),
-              _buildSettingsTile(
-                context,
-                icon: Icons.location_on_outlined,
-                title: S.of(context).saved_addresses,
-                onTap: () => context.push(Routes.addresses),
-              ),
-              const Divider(height: 1),
-              _buildSettingsTile(
-                context,
                 icon: Icons.chat_rounded,
                 customLeading: SvgPicture.asset(
                   'assets/images/whatsapp_logo.svg',
-                  width: 22,
-                  height: 22,
-                  colorFilter: const ColorFilter.mode(Color(0xFF25D366), BlendMode.srcIn),
+                  width: 20,
+                  height: 20,
+                  colorFilter: const ColorFilter.mode(
+                    Color(0xFF25D366),
+                    BlendMode.srcIn,
+                  ),
                 ),
                 title: isAr ? 'خدمة العملاء (واتساب)' : 'Customer Support (WhatsApp)',
-                subtitle: isAr ? 'تواصل مباشر مع خدمة عملاء ذبائح المملكة' : 'Direct chat with Dhabayih Al-Mamlaka support',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF16A34A)),
                 onTap: () => WhatsAppHelper.launchSupportChat(),
               ),
-              const Divider(height: 1),
+              const Divider(height: 1, indent: 56),
               _buildSettingsTile(
                 context,
                 icon: Icons.info_outline_rounded,
                 title: isAr ? 'عن ذبائح المملكة' : 'About Dhabayih Al-Mamlaka',
-                subtitle: isAr ? 'تعرف على الشركة وخدماتنا المميزة' : 'Learn about our company & services',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                 onTap: () => AboutUsSheet.show(context),
               ),
-              const Divider(height: 1),
+              const Divider(height: 1, indent: 56),
               _buildSettingsTile(
                 context,
-                icon: Icons.star_rate_rounded,
+                icon: Icons.star_outline_rounded,
                 title: isAr ? 'تقييم التطبيق' : 'Rate Our App',
-                subtitle: isAr ? 'شاركنا تقييمك على متجر التطبيقات' : 'Rate us on the App Store / Google Play',
-                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
+                trailing: Icon(
+                  Icons.open_in_new_rounded,
+                  size: 16,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 onTap: () async {
                   final storeUrl = (!kIsWeb && Platform.isIOS)
                       ? 'https://apps.apple.com/app/dhabayih-al-mamlaka'
@@ -582,77 +681,155 @@ class ProfileMobileView extends StatelessWidget {
                   }
                 },
               ),
-              const Divider(height: 1),
+              const Divider(height: 1, indent: 56),
               _buildSettingsTile(
                 context,
                 icon: Icons.shield_outlined,
-                title: isAr ? 'سياسة الخصوصية والشروط والأحكام' : 'Privacy Policy & Terms of Service',
-                subtitle: isAr ? 'ضمانات الذبح، التوصيل، وحماية البيانات' : 'Slaughter standards, delivery & data privacy',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                title: isAr
+                    ? 'سياسة الخصوصية والشروط'
+                    : 'Privacy Policy & Terms',
                 onTap: () => context.push(Routes.privacyPolicy),
               ),
             ],
           ),
-          const SizedBox(height: 22),
+
+          const SizedBox(height: 20),
+
+          // 7. Social Media Platforms (Dynamic from Admin Dashboard)
           Text(
             isAr ? 'تابعنا على منصات التواصل' : 'Follow Us',
-            style: theme.textTheme.labelLarge?.copyWith(
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium?.copyWith(
               color: colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           const SocialMediaRow(),
-          const SizedBox(height: 28),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Material(
-              color: colorScheme.error.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(30),
-              child: InkWell(
-                onTap: () {
-                  context.read<AuthCubit>().logout();
-                  context.go(Routes.login);
-                },
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  height: 52,
-                  alignment: Alignment.center,
-                  child: Text(
+
+          const SizedBox(height: 22),
+
+          // 8. Clean Account Actions Footer
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: FilledButton.tonalIcon(
+                  onPressed: () {
+                    context.read<AuthCubit>().logout();
+                    context.go(Routes.login);
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error.withValues(alpha: 0.1),
+                    foregroundColor: AppColors.primary,
+                    minimumSize: const Size.fromHeight(46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: Text(
                     S.of(context).logout,
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: OutlinedButton.icon(
-              onPressed: () => showDeleteAccountConfirmationDialog(context),
-              icon: Icon(Icons.delete_outline, color: colorScheme.error),
-              label: Text(
-                S.of(context).delete_account,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colorScheme.error,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  onPressed: () => showDeleteAccountConfirmationDialog(context),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colorScheme.error,
+                    minimumSize: const Size.fromHeight(46),
+                    side: BorderSide(
+                      color: colorScheme.error.withValues(alpha: 0.3),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: colorScheme.error,
+                  ),
+                  label: Text(
+                    isAr ? 'حذف الحساب' : 'Delete',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 52),
-                side: BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                ),
-              ),
-            ),
+            ],
           ),
-          const SizedBox(height: 120),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSectionLabel(BuildContext context, String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        label,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionTile(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: colorScheme.primary, size: 20),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -33,7 +33,6 @@ import 'features/user/favorites/presentation/manager/favorites_cubit.dart';
 /// in an isolated background thread when the app is in the background or terminated.
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  debugPrint('Handling a background message ${message.messageId}');
 }
 
 /// Safely initializes FCM and local notifications without blocking app startup
@@ -53,13 +52,10 @@ void _setupPushNotifications() {
         final apnsToken = await FirebaseMessaging.instance.getAPNSToken();
         if (apnsToken != null) {
           final fcmToken = await FirebaseMessaging.instance.getToken();
-          debugPrint('FCM Token: $fcmToken');
         } else {
-          debugPrint('APNS token not available yet (normal for sideloaded apps)');
         }
       } else {
         final fcmToken = await FirebaseMessaging.instance.getToken();
-        debugPrint('FCM Token: $fcmToken');
       }
 
       FirebaseMessaging.onMessage.listen((RemoteMessage event) {
@@ -67,7 +63,6 @@ void _setupPushNotifications() {
       });
       FirebaseMessaging.onMessageOpenedApp.listen((event) {});
     } catch (e) {
-      debugPrint('Firebase messaging setup warning: $e');
     }
   });
 }

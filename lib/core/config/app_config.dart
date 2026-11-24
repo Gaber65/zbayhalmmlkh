@@ -1,16 +1,14 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
-
 /// Application Configuration
 class AppConfig {
   AppConfig._();
 
   static const String appName = 'ذبائح المملكة';
-  static const String appVersion = '1.0.1';
-  static const String buildNumber = '2';
+  static const String appVersion = '1.0.3';
+  static const String buildNumber = '4';
 
   // Environment
   static const bool isProduction = true;
-  static const bool enableLogging = true;
+  static const bool enableLogging = false;
 
   // Local Server Configuration
   static const String localPort = '8069';

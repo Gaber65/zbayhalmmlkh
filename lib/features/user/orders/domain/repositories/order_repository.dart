@@ -17,6 +17,7 @@ abstract class OrderRepository {
     bool? redeemPoints,
     String? slaughterDate,
     String? slaughterTime,
+    String? contactPhone,
   });
 
   Future<Either<Failure, List<OrderListItemEntity>>> getOrders({

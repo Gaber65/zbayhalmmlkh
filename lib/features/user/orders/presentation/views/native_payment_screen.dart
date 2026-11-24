@@ -72,7 +72,6 @@ class _NativePaymentScreenState extends State<NativePaymentScreen> {
   }
 
   void _onPaymentResult(dynamic result) {
-    debugPrint('NativePaymentScreen: received result: $result (${result.runtimeType})');
     if (result is PaymentResponse) {
       if (result.status == PaymentStatus.paid ||
           result.status == PaymentStatus.authorized ||
@@ -81,7 +80,6 @@ class _NativePaymentScreenState extends State<NativePaymentScreen> {
         return;
       }
       if (result.status == PaymentStatus.initiated) {
-        debugPrint('NativePaymentScreen: payment is initiated, waiting for 3DS or authorization...');
         return;
       }
     } else if (result is Map) {
@@ -93,7 +91,6 @@ class _NativePaymentScreenState extends State<NativePaymentScreen> {
         return;
       }
       if (status == 'initiated' || status == 'pending') {
-        debugPrint('NativePaymentScreen: payment status is $status, awaiting completion...');
         return;
       }
     }

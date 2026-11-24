@@ -69,19 +69,27 @@ class CartCubit extends Cubit<CartState> {
     List<int>? packagingIds,
     List<int>? excludedPartIds,
     String? notes,
+    int? sizeId,
+    int? lineId,
   }) async {
     final previousCart = _currentCart;
 
     // Apply Optimistic Update if we have existing cart loaded
     if (_currentCart != null) {
       final updatedLines = _currentCart!.lines.map((line) {
-        if (line.productId == productId) {
+        final isMatch = lineId != null
+            ? line.id == lineId
+            : (line.productId == productId &&
+                (sizeId == null || line.sizeId == sizeId));
+        if (isMatch) {
           final unitPrice = line.priceUnit;
           final newLineTotal = unitPrice * quantity;
           return CartLineEntity(
             id: line.id,
             productId: line.productId,
             productName: line.productName,
+            productNameAr: line.productNameAr,
+            productNameEn: line.productNameEn,
             productImageUrl: line.productImageUrl,
             quantity: quantity,
             priceUnit: line.priceUnit,
@@ -122,6 +130,8 @@ class CartCubit extends Cubit<CartState> {
       packagingIds: packagingIds,
       excludedPartIds: excludedPartIds,
       notes: notes,
+      sizeId: sizeId,
+      lineId: lineId,
     );
 
     result.fold(
@@ -140,12 +150,22 @@ class CartCubit extends Cubit<CartState> {
     );
   }
 
-  /// Optimistically remove product from cart.
-  Future<void> removeFromCart({required int productId}) async {
+  /// Optimistically remove product or specific cart line from cart.
+  Future<void> removeFromCart({
+    required int productId,
+    int? sizeId,
+    int? lineId,
+  }) async {
     final previousCart = _currentCart;
 
     if (_currentCart != null) {
-      final updatedLines = _currentCart!.lines.where((l) => l.productId != productId).toList();
+      final updatedLines = _currentCart!.lines.where((l) {
+        if (lineId != null) return l.id != lineId;
+        if (sizeId != null) {
+          return !(l.productId == productId && l.sizeId == sizeId);
+        }
+        return l.productId != productId;
+      }).toList();
       final newTotal = updatedLines.fold<double>(0.0, (sum, item) => sum + item.lineTotal);
       final optimisticCart = CartEntity(
         id: _currentCart!.id,
@@ -160,7 +180,11 @@ class CartCubit extends Cubit<CartState> {
       _safeEmit(CartLoaded(optimisticCart));
     }
 
-    final result = await repository.removeFromCart(productId: productId);
+    final result = await repository.removeFromCart(
+      productId: productId,
+      sizeId: sizeId,
+      lineId: lineId,
+    );
     result.fold(
       (failure) {
         if (previousCart != null) {

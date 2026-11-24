@@ -87,9 +87,7 @@ class MoyasarPaymentGateway implements PaymentGateway {
         if (respData is Map && respData['message'] != null) {
           initiateErrorMessage = respData['message'].toString();
         }
-        debugPrint('Failed to initiate Moyasar payment invoice: $e');
       } catch (e) {
-        debugPrint('Failed to initiate Moyasar payment invoice: $e');
       }
     }
 

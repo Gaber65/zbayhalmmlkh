@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -115,7 +116,92 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   // ─── Geocoding ────────────────────────────────────────────────────────────
 
+  Future<bool> _reverseGeocodeViaNominatim(LatLng pos, String langCode) async {
+    try {
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 8),
+          headers: {
+            'User-Agent': 'DhabayihAlMamlakaApp/1.0 (support@zbayhalmmlkh.network)',
+            'Accept-Language': langCode,
+          },
+        ),
+      );
+      final response = await dio.get(
+        'https://nominatim.openstreetmap.org/reverse',
+        queryParameters: {
+          'format': 'jsonv2',
+          'lat': pos.latitude.toString(),
+          'lon': pos.longitude.toString(),
+          'accept-language': langCode,
+          'addressdetails': '1',
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        final data = response.data as Map;
+        final addr = data['address'] is Map ? data['address'] as Map : const {};
+        final road = (addr['road'] ??
+                addr['pedestrian'] ??
+                addr['residential'] ??
+                addr['neighbourhood'] ??
+                addr['suburb'] ??
+                '')
+            .toString()
+            .trim();
+        final district = (addr['suburb'] ??
+                addr['neighbourhood'] ??
+                addr['city_district'] ??
+                addr['quarter'] ??
+                '')
+            .toString()
+            .trim();
+        final city = (addr['city'] ??
+                addr['town'] ??
+                addr['village'] ??
+                addr['state'] ??
+                '')
+            .toString()
+            .trim();
+        final country = (addr['country'] ?? '').toString().trim();
+        final postcode = (addr['postcode'] ?? '').toString().trim();
+        final displayName = (data['display_name'] ?? '').toString().trim();
+
+        final parts = <String>[
+          if (road.isNotEmpty) road,
+          if (district.isNotEmpty && district != road) district,
+          if (city.isNotEmpty && city != district) city,
+          if (country.isNotEmpty) country,
+        ];
+        final preview = parts.isNotEmpty
+            ? parts.join('، ')
+            : (displayName.isNotEmpty
+                ? displayName
+                : '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}');
+
+        if (!mounted) return true;
+        setState(() {
+          _city = city.isNotEmpty ? city : 'الرياض';
+          _street = road.isNotEmpty
+              ? road
+              : (district.isNotEmpty ? district : 'الشارع العام');
+          _district = district;
+          _postalCode = postcode;
+          _country = country;
+          _countryId = 1;
+          _addressPreview = preview;
+          _isGeocoding = false;
+          _hasResult = true;
+        });
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> _reverseGeocode(LatLng pos) async {
+    final langCode =
+        mounted ? Localizations.localeOf(context).languageCode : 'ar';
     setState(() {
       _isGeocoding = true;
       _hasResult = false;
@@ -125,58 +211,56 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       final placemarks = await placemarkFromCoordinates(
         pos.latitude,
         pos.longitude,
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 6));
 
-      if (placemarks.isEmpty) {
+      if (placemarks.isNotEmpty) {
+        final p = placemarks.first;
+        final parts = [
+          p.name,
+          p.street,
+          p.subLocality,
+          p.locality,
+          p.administrativeArea,
+          p.country,
+        ].where((e) => e != null && e.isNotEmpty).toList();
+
+        if (!mounted) return;
         setState(() {
+          _city = (p.locality?.isNotEmpty == true)
+              ? p.locality!
+              : ((p.administrativeArea?.isNotEmpty == true)
+                  ? p.administrativeArea!
+                  : 'الرياض');
+          _street = (p.street?.isNotEmpty == true)
+              ? p.street!
+              : ((p.thoroughfare?.isNotEmpty == true)
+                  ? p.thoroughfare!
+                  : ((p.subLocality?.isNotEmpty == true)
+                      ? p.subLocality!
+                      : 'الشارع العام'));
+          _district = p.subLocality ?? p.subAdministrativeArea ?? '';
+          _postalCode = p.postalCode ?? '';
+          _country = p.country ?? '';
+          _countryId = 1;
+          _addressPreview = parts.take(4).join('، ');
           _isGeocoding = false;
-          _city = 'الرياض';
-          _street = 'الشارع العام';
-          _addressPreview = '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
+          _hasResult = true;
         });
         return;
       }
-
-      final p = placemarks.first;
-      final parts = [
-        p.name,
-        p.street,
-        p.subLocality,
-        p.locality,
-        p.administrativeArea,
-        p.country,
-      ].where((e) => e != null && e.isNotEmpty).toList();
-
-      setState(() {
-        _city = (p.locality?.isNotEmpty == true)
-            ? p.locality!
-            : ((p.administrativeArea?.isNotEmpty == true) ? p.administrativeArea! : 'الرياض');
-        _street = (p.street?.isNotEmpty == true)
-            ? p.street!
-            : ((p.thoroughfare?.isNotEmpty == true)
-                ? p.thoroughfare!
-                : ((p.subLocality?.isNotEmpty == true) ? p.subLocality! : 'الشارع العام'));
-        _district = p.subLocality ?? p.subAdministrativeArea ?? '';
-        _postalCode = p.postalCode ?? '';
-        _country = p.country ?? '';
-        _countryId = 1;
-        _addressPreview = parts.take(4).join(', ');
-        _isGeocoding = false;
-        _hasResult = true;
-      });
-    } on TimeoutException {
-      setState(() {
-        _isGeocoding = false;
-        _city = 'الرياض';
-        _street = 'الشارع العام';
-        _addressPreview = S.of(context).addr_geocoding_failed;
-      });
     } catch (_) {
+      // Fall through to OpenStreetMap Nominatim reverse geocoding
+    }
+
+    final ok = await _reverseGeocodeViaNominatim(pos, langCode);
+    if (!ok && mounted) {
       setState(() {
         _isGeocoding = false;
         _city = 'الرياض';
         _street = 'الشارع العام';
-        _addressPreview = S.of(context).addr_geocoding_failed;
+        _addressPreview =
+            '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
+        _hasResult = true;
       });
     }
   }

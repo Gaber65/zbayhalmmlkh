@@ -87,11 +87,24 @@ class _HighlightEditorScreenState extends State<HighlightEditorScreen> {
             
             // Top Controls (Back Button)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 10,
-              left: 10,
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 30),
-                onPressed: () => Navigator.of(context).pop(),
+              top: MediaQuery.of(context).padding.top + 12,
+              left: 14,
+              child: Material(
+                color: Colors.black.withValues(alpha: 0.48),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.of(context).pop(),
+                  child: const SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ),
+                ),
               ),
             ),
 
@@ -102,83 +115,115 @@ class _HighlightEditorScreenState extends State<HighlightEditorScreen> {
               right: 0,
               child: Container(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).padding.bottom + 20,
-                  left: 20,
-                  right: 20,
-                  top: 20,
+                  bottom: MediaQuery.of(context).padding.bottom + 18,
+                  left: 16,
+                  right: 16,
+                  top: 24,
                 ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                     colors: [
-                      Colors.black.withOpacity(0.8),
+                      Colors.black.withValues(alpha: 0.88),
+                      Colors.black.withValues(alpha: 0.35),
                       Colors.transparent,
                     ],
                   ),
                 ),
                 child: Row(
                   children: [
-                    // Caption Field
+                    // Caption Field (frosted dark glass pill, overrides global white InputDecorationTheme)
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(30),
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.28),
+                          ),
                         ),
                         child: TextField(
                           controller: _captionController,
-                          style: const TextStyle(color: Colors.white),
+                          cursorColor: Colors.white,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
                           decoration: InputDecoration(
+                            filled: true,
+                            fillColor: Colors.transparent,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 14,
+                            ),
                             hintText: Localizations.localeOf(context).languageCode == 'ar'
                                 ? 'أضف وصفاً للقصة...'
                                 : 'Add a caption...',
-                            hintStyle: const TextStyle(color: Colors.white70),
+                            hintStyle: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              fontSize: 14,
+                            ),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    
+                    const SizedBox(width: 10),
+
                     // Share Button
                     BlocBuilder<HighlightCubit, HighlightState>(
                       builder: (context, state) {
                         final isLoading = state is HighlightUploading;
                         final isAr = Localizations.localeOf(context).languageCode == 'ar';
-                        return GestureDetector(
-                          onTap: isLoading ? null : _shareToStory,
-                          child: Container(
-                            height: 50,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(25),
-                            ),
-                            child: Center(
-                              child: isLoading
-                                  ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Row(
-                                      children: [
-                                        Text(
-                                          isAr ? 'نشر' : 'Share',
-                                          style: const TextStyle(
+                        return Material(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(26),
+                          elevation: 2,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(26),
+                            onTap: isLoading ? null : _shareToStory,
+                            child: SizedBox(
+                              height: 48,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                child: Center(
+                                  child: isLoading
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
                                             color: Colors.white,
-                                            fontWeight: FontWeight.bold,
+                                            strokeWidth: 2,
                                           ),
+                                        )
+                                      : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              isAr ? 'نشر' : 'Share',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Icon(
+                                              Icons.send_rounded,
+                                              color: Colors.white,
+                                              size: 18,
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 8),
-                                        const Icon(Icons.send, color: Colors.white, size: 18),
-                                      ],
-                                    ),
+                                ),
+                              ),
                             ),
                           ),
                         );

@@ -21,7 +21,7 @@ class NotificationService {
   static const String iosNotificationSoundFile = 'notification_sound.caf';
 
   static const AndroidNotificationChannel channel = AndroidNotificationChannel(
-    'high_importance_channel_v2', // id (bumped to force custom sound on Android)
+    'high_importance_channel_v3', // id (bumped to v3 to force custom notification_sound.mp3 on Android)
     'High Importance Notifications', // name
     description:
         'This channel is used for important notifications.', // description
@@ -31,7 +31,7 @@ class NotificationService {
   );
 
   static const AndroidNotificationChannel adminOrderChannel = AndroidNotificationChannel(
-    'admin_orders_channel_v2', // id
+    'admin_orders_channel_v3', // id (bumped to v3 to force custom sound on Android)
     'طلبات الأدمن الفورية (Admin Orders)', // name
     description: 'قناة تنبيهات الطلبات الجديدة وتحديثاتها لإدارة المتجر',
     importance: Importance.max,
@@ -44,6 +44,9 @@ class NotificationService {
   final StreamController<Map<String, dynamic>> _adminOrderAlertController =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  // Recent notification dedup cache (key -> timestamp) to prevent duplicate popups
+  final Map<String, DateTime> _recentNotificationKeys = {};
+
   Stream<Map<String, dynamic>> get adminOrderAlertStream =>
       _adminOrderAlertController.stream;
 
@@ -54,9 +57,9 @@ class NotificationService {
   }
 
   Future<void> init() async {
-    // Android initialization
+    // Android initialization (monochrome transparent status-bar icon)
     const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_stat_notification');
 
     // iOS initialization
     const DarwinInitializationSettings initializationSettingsIOS =
@@ -84,9 +87,11 @@ class NotificationService {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    // Delete existing channels to ensure sound changes take effect on devices where default sound was cached
-    await androidImpl?.deleteNotificationChannel(channelId: channel.id);
-    await androidImpl?.deleteNotificationChannel(channelId: adminOrderChannel.id);
+    // Delete legacy v1/v2 channels so Android uses fresh v3 channels with custom sound
+    await androidImpl?.deleteNotificationChannel(channelId: 'high_importance_channel');
+    await androidImpl?.deleteNotificationChannel(channelId: 'high_importance_channel_v2');
+    await androidImpl?.deleteNotificationChannel(channelId: 'admin_orders_channel');
+    await androidImpl?.deleteNotificationChannel(channelId: 'admin_orders_channel_v2');
     await androidImpl?.createNotificationChannel(channel);
     await androidImpl?.createNotificationChannel(adminOrderChannel);
 
@@ -143,18 +148,53 @@ class NotificationService {
     }
 
     if (notification != null) {
+      // Deduplicate identical notifications arriving within 10 seconds
+      final String dedupKey = (message.data['notification_id']?.toString().isNotEmpty == true)
+          ? 'id:${message.data['notification_id']}'
+          : (message.messageId?.isNotEmpty == true
+              ? 'mid:${message.messageId}'
+              : 'tb:${notification.title}|${notification.body}');
+      final DateTime now = DateTime.now();
+      _recentNotificationKeys.removeWhere(
+        (_, ts) => now.difference(ts).inSeconds > 15,
+      );
+      if (_recentNotificationKeys.containsKey(dedupKey)) {
+        return;
+      }
+      _recentNotificationKeys[dedupKey] = now;
+
       String? bigPicturePath;
+      String? customIconPath;
       BigPictureStyleInformation? bigPictureStyleInformation;
 
-      // Extract image URL from either FCM payload or data
-      String? imageUrl = android?.imageUrl ?? message.data['image'];
+      // Extract Big Picture URL and optional Small Logo/Thumbnail URL
+      final String? imageUrl = android?.imageUrl ??
+          (message.data['image_url']?.toString()) ??
+          (message.data['image']?.toString());
+      final String? iconUrl = message.data['icon_url']?.toString();
+
+      if (iconUrl != null && iconUrl.isNotEmpty) {
+        customIconPath = await _downloadAndSaveFile(
+          iconUrl,
+          'notif_icon_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+      }
+
+      // Use real PNG app logo (ic_notification_logo) so Android 8+ BitmapFactory always decodes it
+      final AndroidBitmap<Object> largeIconBitmap = customIconPath != null
+          ? FilePathAndroidBitmap(customIconPath)
+          : const DrawableResourceAndroidBitmap('ic_notification_logo');
 
       if (imageUrl != null && imageUrl.isNotEmpty) {
-        bigPicturePath = await _downloadAndSaveFile(imageUrl, 'bigPicture.jpg');
+        bigPicturePath = await _downloadAndSaveFile(
+          imageUrl,
+          'notif_big_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
         if (bigPicturePath != null) {
           bigPictureStyleInformation = BigPictureStyleInformation(
             FilePathAndroidBitmap(bigPicturePath),
-            hideExpandedLargeIcon: true,
+            largeIcon: largeIconBitmap,
+            hideExpandedLargeIcon: false,
             contentTitle: notification.title,
             summaryText: notification.body,
           );
@@ -163,20 +203,32 @@ class NotificationService {
 
       // Parse actions from data payload if available
       List<AndroidNotificationAction>? actions;
-      if (message.data.containsKey('action')) {
+      final actionLabel = message.data['action_label']?.toString();
+      if (actionLabel != null && actionLabel.trim().isNotEmpty) {
+        actions = [
+          AndroidNotificationAction(
+            message.data['deep_link']?.toString() ?? 'open',
+            actionLabel.trim(),
+            showsUserInterface: true,
+          ),
+        ];
+      } else if (message.data.containsKey('action')) {
         actions = [
           AndroidNotificationAction(
             message.data['action'] as String,
-            'View',
+            'عرض',
             showsUserInterface: true,
           ),
         ];
       }
 
       final currentChannel = isAdminOrder ? adminOrderChannel : channel;
+      final int stableId =
+          int.tryParse(message.data['notification_id']?.toString() ?? '') ??
+              notification.hashCode;
 
       flutterLocalNotificationsPlugin.show(
-        id: notification.hashCode,
+        id: stableId,
         title: notification.title,
         body: notification.body,
         notificationDetails: NotificationDetails(
@@ -184,9 +236,14 @@ class NotificationService {
             currentChannel.id,
             currentChannel.name,
             channelDescription: currentChannel.description,
-            icon: '@mipmap/ic_launcher',
-            color: const Color(0xFFE2211C), // Dhabayih Lmamlaka Brand Red
-            styleInformation: bigPictureStyleInformation,
+            icon: '@drawable/ic_stat_notification',
+            largeIcon: largeIconBitmap,
+            color: const Color(0xFFB23B32), // Dhabayih Lmamlaka Brand Red
+            styleInformation: bigPictureStyleInformation ??
+                BigTextStyleInformation(
+                  notification.body ?? '',
+                  contentTitle: notification.title,
+                ),
             actions: actions,
             importance: currentChannel.importance,
             priority: Priority.max,
@@ -235,8 +292,9 @@ class NotificationService {
           adminOrderChannel.id,
           adminOrderChannel.name,
           channelDescription: adminOrderChannel.description,
-          icon: '@mipmap/ic_launcher',
-          color: const Color(0xFFC59A3F), // Royal Gold
+          icon: '@drawable/ic_stat_notification',
+          largeIcon: const DrawableResourceAndroidBitmap('ic_notification_logo'),
+          color: const Color(0xFFB23B32), // Dhabayih Lmamlaka Brand Red
           importance: Importance.max,
           priority: Priority.high,
           enableVibration: true,

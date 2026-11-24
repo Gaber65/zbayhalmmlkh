@@ -8,6 +8,8 @@ class CartLineEntity extends Equatable {
   final int id;
   final int productId;
   final String productName;
+  final String? productNameAr;
+  final String? productNameEn;
   final String? productImageUrl;
   final double quantity;
   final double priceUnit;
@@ -27,6 +29,8 @@ class CartLineEntity extends Equatable {
     required this.id,
     required this.productId,
     required this.productName,
+    this.productNameAr,
+    this.productNameEn,
     this.productImageUrl,
     required this.quantity,
     required this.priceUnit,
@@ -43,11 +47,26 @@ class CartLineEntity extends Equatable {
     this.notes,
   });
 
+  String localizedName(bool isAr) {
+    if (isAr) {
+      if (productNameAr != null && productNameAr!.trim().isNotEmpty) {
+        return productNameAr!.trim();
+      }
+    } else {
+      if (productNameEn != null && productNameEn!.trim().isNotEmpty) {
+        return productNameEn!.trim();
+      }
+    }
+    return productName;
+  }
+
   @override
   List<Object?> get props => [
         id,
         productId,
         productName,
+        productNameAr,
+        productNameEn,
         quantity,
         priceUnit,
         discountPercent,

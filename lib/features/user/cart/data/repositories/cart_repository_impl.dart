@@ -68,6 +68,8 @@ class CartRepositoryImpl implements CartRepository {
     List<int>? packagingIds,
     List<int>? excludedPartIds,
     String? notes,
+    int? sizeId,
+    int? lineId,
   }) async {
     try {
       final model = await remoteDataSource.updateCartItem(
@@ -77,6 +79,8 @@ class CartRepositoryImpl implements CartRepository {
         packagingIds: packagingIds,
         excludedPartIds: excludedPartIds,
         notes: notes,
+        sizeId: sizeId,
+        lineId: lineId,
       );
       return Right(model.toDomain());
     } catch (e) {
@@ -85,9 +89,17 @@ class CartRepositoryImpl implements CartRepository {
   }
 
   @override
-  Future<Either<Failure, CartEntity>> removeFromCart({required int productId}) async {
+  Future<Either<Failure, CartEntity>> removeFromCart({
+    required int productId,
+    int? sizeId,
+    int? lineId,
+  }) async {
     try {
-      final model = await remoteDataSource.removeFromCart(productId: productId);
+      final model = await remoteDataSource.removeFromCart(
+        productId: productId,
+        sizeId: sizeId,
+        lineId: lineId,
+      );
       return Right(model.toDomain());
     } catch (e) {
       return _handleError(e);

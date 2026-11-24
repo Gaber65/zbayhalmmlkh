@@ -32,6 +32,10 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     _loadFulfillment();
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthAuthenticated) {
+      getIt<CartCubit>().fetchCart();
+    }
   }
 
   Future<void> _loadFulfillment() async {
@@ -51,8 +55,8 @@ class _CartScreenState extends State<CartScreen> {
       builder: (context, authState) {
         final bool isGuest = authState is! AuthAuthenticated;
 
-        return BlocProvider(
-          create: (_) => getIt<CartCubit>()..fetchCart(),
+        return BlocProvider.value(
+          value: getIt<CartCubit>(),
           child: Scaffold(
             backgroundColor: Theme.of(context).colorScheme.surface,
             appBar: AppBar(

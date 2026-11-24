@@ -39,6 +39,7 @@ class OrderRepositoryImpl implements OrderRepository {
     bool? redeemPoints,
     String? slaughterDate,
     String? slaughterTime,
+    String? contactPhone,
   }) async {
     try {
       final model = await remoteDataSource.checkout(
@@ -51,6 +52,7 @@ class OrderRepositoryImpl implements OrderRepository {
         redeemPoints: redeemPoints,
         slaughterDate: slaughterDate,
         slaughterTime: slaughterTime,
+        contactPhone: contactPhone,
       );
       return Right(model.toDomain());
     } on ServerException catch (e) {

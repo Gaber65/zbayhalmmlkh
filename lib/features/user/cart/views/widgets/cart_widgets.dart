@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/domain/entities/cart.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/presentation/manager/cart_cubit.dart';
@@ -86,7 +87,7 @@ class CartItemCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            line.productName,
+                            line.localizedName(isAr),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
@@ -106,14 +107,16 @@ class CartItemCard extends StatelessWidget {
                           onPressed: () {
                             context.read<CartCubit>().removeFromCart(
                               productId: line.productId,
+                              sizeId: line.sizeId,
+                              lineId: line.id,
                             );
                           },
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '${line.priceUnit.toStringAsFixed(2)} ${s.sar}',
+                    SarPriceText(
+                      amountText: line.priceUnit.toStringAsFixed(2),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: cs.primary,
                         fontWeight: FontWeight.bold,
@@ -214,25 +217,33 @@ class CartItemCard extends StatelessWidget {
                           context.read<CartCubit>().updateCartItem(
                             productId: line.productId,
                             quantity: line.quantity - 1,
+                            sizeId: line.sizeId,
+                            lineId: line.id,
                           );
                         } else {
                           context.read<CartCubit>().removeFromCart(
                             productId: line.productId,
+                            sizeId: line.sizeId,
+                            lineId: line.id,
                           );
                         }
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        child: Icon(Icons.remove, size: 16),
+                        child: Icon(Icons.remove, size: 16, color: cs.onSurface),
                       ),
                     ),
-                    Text(
-                      '${line.quantity.toInt()}',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '${line.quantity.toInt()}',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: cs.onSurface,
+                        ),
                       ),
                     ),
                     InkWell(
@@ -240,21 +251,23 @@ class CartItemCard extends StatelessWidget {
                         context.read<CartCubit>().updateCartItem(
                           productId: line.productId,
                           quantity: line.quantity + 1,
+                          sizeId: line.sizeId,
+                          lineId: line.id,
                         );
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        child: Icon(Icons.add, size: 16),
+                        child: Icon(Icons.add, size: 16, color: cs.onSurface),
                       ),
                     ),
                   ],
                 ),
               ),
-              Text(
-                '${line.lineTotal.toStringAsFixed(2)} ${s.sar}',
+              SarPriceText(
+                amountText: line.lineTotal.toStringAsFixed(2),
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: cs.onSurface,

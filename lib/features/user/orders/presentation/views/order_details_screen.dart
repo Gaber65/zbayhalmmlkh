@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dhabayih_lmamlaka/core/di/injection.dart';
 import 'package:dhabayih_lmamlaka/core/theme/colors.dart';
+import 'package:dhabayih_lmamlaka/core/utils/smart_date_formatter.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../manager/order_cubit.dart';
 import '../manager/order_state.dart';
@@ -265,38 +267,48 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    order.name,
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${s.order_date}: ${order.date}',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  if ((order.slaughterDate != null &&
-                                          order.slaughterDate!.isNotEmpty) ||
-                                      (order.slaughterTime != null &&
-                                          order.slaughterTime!.isNotEmpty)) ...[
-                                    const SizedBox(height: 4),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      'موعد الذبح والتجهيز: ${[order.slaughterDate, order.slaughterTime].whereType<String>().where((e) => e.isNotEmpty).join(" • ")}',
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: cs.primary,
-                                        fontWeight: FontWeight.w600,
+                                      order.name,
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${s.order_date}: ${SmartDateFormatter.formatOrderDate(order.date, isAr: Localizations.localeOf(context).languageCode == 'ar')}',
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    if ((order.slaughterDate != null &&
+                                            order.slaughterDate!.isNotEmpty) ||
+                                        (order.slaughterTime != null &&
+                                            order.slaughterTime!.isNotEmpty)) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'موعد الذبح والتجهيز: ${[
+                                          order.slaughterDate,
+                                          _localizeSlaughterTime(
+                                            order.slaughterTime,
+                                            Localizations.localeOf(context).languageCode == 'ar',
+                                          ),
+                                        ].whereType<String>().where((e) => e.isNotEmpty).join(" • ")}',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: cs.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
+                              const SizedBox(width: 12),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 6),
@@ -565,21 +577,35 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                '${line.priceSubtotal.toStringAsFixed(2)} ${s.sar}',
+              const SizedBox(width: 8),
+              SarPriceText(
+                amountText: line.priceSubtotal.toStringAsFixed(2),
                 style: theme.textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: cs.primary,
                 ),
+                symbolColor: cs.primary,
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            '${s.quantity_label}: ${line.quantity} × ${line.priceUnit.toStringAsFixed(2)} ${s.sar}',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              Text(
+                '${s.quantity_label}: ${line.quantity} × ',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              SarPriceText(
+                amountText: line.priceUnit.toStringAsFixed(2),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+                symbolColor: cs.onSurfaceVariant,
+                symbolSize: 12,
+              ),
+            ],
           ),
           if ((line.sizeName != null && line.sizeName!.isNotEmpty) ||
               line.cuttingOption != null ||
@@ -677,12 +703,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildSummaryRow(
-              s.subtotal, '${order.subtotal.toStringAsFixed(2)} ${s.sar}', theme, cs),
+              s.subtotal, order.subtotal.toStringAsFixed(2), theme, cs),
           if (order.discountAmount > 0) ...[
             const SizedBox(height: 8),
             _buildSummaryRow(
               s.discount,
-              '-${order.discountAmount.toStringAsFixed(2)} ${s.sar}',
+              '-${order.discountAmount.toStringAsFixed(2)}',
               theme,
               cs,
               textColor: cs.error,
@@ -692,7 +718,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             const SizedBox(height: 8),
             _buildSummaryRow(
               s.loyalty_discount,
-              '-${order.loyaltyDiscountAmount.toStringAsFixed(2)} ${s.sar}',
+              '-${order.loyaltyDiscountAmount.toStringAsFixed(2)}',
               theme,
               cs,
               textColor: cs.error,
@@ -700,7 +726,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           ],
           const SizedBox(height: 8),
           _buildSummaryRow(
-              s.tax, '${order.taxAmount.toStringAsFixed(2)} ${s.sar}', theme, cs),
+              s.tax, order.taxAmount.toStringAsFixed(2), theme, cs),
           const Divider(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -712,12 +738,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   color: cs.onSurface,
                 ),
               ),
-              Text(
-                '${order.total.toStringAsFixed(2)} ${s.sar}',
+              SarPriceText(
+                amountText: order.total.toStringAsFixed(2),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: cs.primary,
                 ),
+                symbolColor: cs.primary,
+                symbolSize: 18,
               ),
             ],
           ),
@@ -727,7 +755,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Widget _buildSummaryRow(
-      String label, String value, ThemeData theme, ColorScheme cs,
+      String label, String amount, ThemeData theme, ColorScheme cs,
       {Color? textColor}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -738,12 +766,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             color: cs.onSurfaceVariant,
           ),
         ),
-        Text(
-          value,
+        SarPriceText(
+          amountText: amount,
           style: theme.textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.bold,
-            color: textColor,
+            color: textColor ?? cs.onSurface,
           ),
+          symbolColor: textColor ?? cs.onSurface,
+          symbolSize: 13,
         ),
       ],
     );
@@ -806,14 +836,21 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          event.description,
+                          _localizeTimelineDescription(
+                            event.description,
+                            s,
+                            Localizations.localeOf(context).languageCode == 'ar',
+                          ),
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          event.timestamp,
+                          SmartDateFormatter.formatOrderDate(
+                            event.timestamp,
+                            isAr: Localizations.localeOf(context).languageCode == 'ar',
+                          ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),
@@ -828,5 +865,50 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         },
       ),
     );
+  }
+
+  String _localizeSlaughterTime(String? raw, bool isAr) {
+    if (raw == null || raw.isEmpty) return '';
+    if (!isAr) return raw;
+    return raw
+        .replaceAll('Morning', 'صباحي')
+        .replaceAll('Afternoon', 'مسائي')
+        .replaceAll('Evening', 'ليلي')
+        .replaceAll('AM', 'ص')
+        .replaceAll('PM', 'م');
+  }
+
+  String _localizeTimelineDescription(String desc, S s, bool isAr) {
+    if (!isAr) return desc;
+    final clean = desc.trim();
+    final updatedMatch = RegExp(
+      r'Status updated from\s+([a-zA-Z_]+)\s+to\s+([a-zA-Z_]+)',
+      caseSensitive: false,
+    ).firstMatch(clean);
+    if (updatedMatch != null) {
+      final fromState = _getTranslatedState(updatedMatch.group(1) ?? '', s);
+      final toState = _getTranslatedState(updatedMatch.group(2) ?? '', s);
+      return 'تم تحديث حالة الطلب من "$fromState" إلى "$toState"';
+    }
+    final markedMatch = RegExp(
+      r'Order marked as\s+([a-zA-Z_]+)',
+      caseSensitive: false,
+    ).firstMatch(clean);
+    if (markedMatch != null) {
+      final toState = _getTranslatedState(markedMatch.group(1) ?? '', s);
+      return 'تم تحديث حالة الطلب إلى "$toState"';
+    }
+    if (clean.toLowerCase().contains('order created')) {
+      return 'تم إنشاء الطلب بنجاح';
+    }
+    if (clean.toLowerCase().contains('payment confirmed') ||
+        clean.toLowerCase().contains('paid')) {
+      return 'تم تأكيد الدفع بنجاح';
+    }
+    if (clean.toLowerCase().contains('cancelled') ||
+        clean.toLowerCase().contains('canceled')) {
+      return 'تم إلغاء الطلب';
+    }
+    return clean;
   }
 }

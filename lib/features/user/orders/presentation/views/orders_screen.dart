@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/widgets/skeleton_loading.dart';
 import 'package:dhabayih_lmamlaka/core/di/injection.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
+import 'package:dhabayih_lmamlaka/core/utils/smart_date_formatter.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'package:dhabayih_lmamlaka/core/theme/colors.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../manager/order_cubit.dart';
@@ -284,7 +286,7 @@ class _OrdersListTabState extends State<OrdersListTab> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              '${s.order_date}: ${order.date}',
+                              '${s.order_date}: ${SmartDateFormatter.formatOrderDate(order.date, isAr: Localizations.localeOf(context).languageCode == 'ar')}',
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: cs.onSurfaceVariant,
                               ),
@@ -306,8 +308,8 @@ class _OrdersListTabState extends State<OrdersListTab> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                Text(
-                                  '${order.total.toStringAsFixed(2)} ${s.sar}',
+                                SarPriceText(
+                                  amountText: order.total.toStringAsFixed(2),
                                   style: theme.textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.bold,
                                     color: cs.primary,

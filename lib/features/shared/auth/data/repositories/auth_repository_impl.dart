@@ -27,7 +27,6 @@ class AuthRepositoryImpl implements AuthRepository {
       if (!kIsWeb && Platform.isIOS) {
         final apnsToken = await FirebaseMessaging.instance.getAPNSToken();
         if (apnsToken == null) {
-          debugPrint('Skipping FCM registration: APNS token not available on iOS');
           return;
         }
       }

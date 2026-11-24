@@ -109,7 +109,6 @@ class AppUpdateService {
 
       return updateInfo;
     } catch (e) {
-      debugPrint('Error checking app update: $e');
       return null;
     }
   }

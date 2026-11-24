@@ -5,7 +5,6 @@ class MyBlocObserver extends BlocObserver {
   /// Helper function لضمان ظهور كل الرسائل
   void logMessage(String message) {
     // debugPrint أفضل من print لأنها تتحكم في طول الرسائل على Web/Desktop
-    debugPrint(message);
   }
 
   @override

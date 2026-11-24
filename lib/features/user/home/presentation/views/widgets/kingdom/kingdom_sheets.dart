@@ -1,11 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../../../../../core/api/server_strings.dart';
 import '../../../../../../../core/di/injection.dart';
+import '../../../../../../../core/widgets/sar_symbol.dart';
+import '../../../../../../shared/auth/domain/entities/user_type.dart';
+import '../../../../../../shared/auth/presentation/manager/auth_cubit.dart';
+import '../../../../../../shared/auth/presentation/manager/auth_state.dart';
+import '../../../../../orders/presentation/views/native_payment_screen.dart';
 import '../../../../../catalog/data/models/product_model.dart';
 import '../../../../../catalog/domain/entities/category.dart';
 import '../../../../../catalog/domain/entities/product.dart';
@@ -138,7 +146,7 @@ Future<void> showKingdomWalletSheet(
     title: kTr(context, 'رصيد الحساب', 'Account Balance'),
     builder: (_) => _KingdomWalletAndLoyaltyView(
       initialBalance: balance,
-      initialPoints: loyaltyPoints ?? (balance > 0 ? balance.round() : 0),
+      initialPoints: loyaltyPoints ?? 0,
       isWalletPrimary: true,
     ),
   );
@@ -155,8 +163,7 @@ Future<void> showKingdomLoyaltySheet(
     title: kTr(context, 'نقاط المنتجات والمكافآت', 'Loyalty Points & Rewards'),
     builder: (_) => _KingdomWalletAndLoyaltyView(
       initialBalance: balance ?? 0,
-      initialPoints:
-          loyaltyPoints ?? ((balance ?? 0) > 0 ? balance!.round() : 0),
+      initialPoints: loyaltyPoints ?? 0,
       isWalletPrimary: false,
     ),
   );
@@ -183,6 +190,128 @@ class _KingdomWalletAndLoyaltyViewState
   late double _balance = widget.initialBalance;
   late int _points = widget.initialPoints;
   bool _loading = false;
+  bool _topUpLoading = false;
+  double _selectedTopUpAmount = 100;
+  final TextEditingController _customAmountController = TextEditingController();
+
+  @override
+  void dispose() {
+    _customAmountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startMoyasarTopUp(BuildContext context) async {
+    final customVal = double.tryParse(_customAmountController.text.trim());
+    final amount = (customVal != null && customVal > 0) ? customVal : _selectedTopUpAmount;
+    if (amount < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(kTr(context, 'الحد الأدنى للشحن 10 ر.س', 'Minimum top-up is 10 SAR')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _topUpLoading = true);
+    String publishableKey = '';
+    try {
+      final dio = getIt<Dio>();
+      final pmRes = await dio.get(ServerStrings.paymentMethods);
+      final raw = pmRes.data is Map ? (pmRes.data['data'] ?? pmRes.data) : pmRes.data;
+      final list = raw is List
+          ? raw
+          : (raw is Map ? (raw['payment_methods'] ?? raw['methods'] ?? raw['data'] ?? []) : []);
+      if (list is List) {
+        for (final m in list) {
+          if (m is Map) {
+            final key = (m['publishable_key'] ?? m['public_key'] ?? m['moyasar_key'] ?? '').toString().trim();
+            if (key.isNotEmpty) {
+              publishableKey = key;
+              break;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!context.mounted) return;
+    setState(() => _topUpLoading = false);
+
+    if (publishableKey.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            kTr(
+              context,
+              'مفتاح بوابة الدفع ميسر غير مهيأ حالياً على السيرفر',
+              'Moyasar payment gateway key is not configured on the server',
+            ),
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final paymentId = await Navigator.of(context, rootNavigator: true).push<String?>(
+      MaterialPageRoute(
+        builder: (_) => NativePaymentScreen(
+          publishableKey: publishableKey,
+          amountMinorUnits: (amount * 100).round(),
+          orderId: 0,
+          orderNumber: 'WALLET-${DateTime.now().millisecondsSinceEpoch}',
+          totalAmount: amount,
+          paymentMethodCode: 'visa',
+        ),
+      ),
+    );
+
+    if (paymentId != null && paymentId.isNotEmpty && context.mounted) {
+      setState(() => _topUpLoading = true);
+      try {
+        final dio = getIt<Dio>();
+        final res = await dio.post(
+          '/api/v1/me/wallet/topup',
+          data: {'amount': amount, 'payment_id': paymentId},
+        );
+        final d = res.data is Map ? (res.data['data'] ?? res.data) : {};
+        final newBal = _toDouble(d is Map ? d['balance'] : null);
+        if (mounted) {
+          setState(() {
+            _balance = newBal > 0 ? newBal : (_balance + amount);
+            _customAmountController.clear();
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                kTr(
+                  context,
+                  'تم شحن محفظتك بمبلغ ${amount.toStringAsFixed(0)} ر.س عبر ميسّر بنجاح',
+                  'Wallet topped up with ${amount.toStringAsFixed(0)} SAR via Moyasar',
+                ),
+              ),
+              backgroundColor: const Color(0xFF16A34A),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(kTr(context, 'تعذر تحديث الرصيد بعد الدفع', 'Failed to credit wallet')),
+              backgroundColor: Colors.red.shade700,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _topUpLoading = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -244,10 +373,7 @@ class _KingdomWalletAndLoyaltyViewState
                 d['balance'],
           );
           final bal = _toDouble(
-            d['monetary_value'] ??
-                d['redemption_value'] ??
-                d['cash_value'] ??
-                d['wallet_balance'],
+            d['wallet_balance'],
           );
           if (pts > 0) fetchedPoints = pts;
           if (fetchedBalance <= 0 && bal > 0) fetchedBalance = bal;
@@ -258,9 +384,7 @@ class _KingdomWalletAndLoyaltyViewState
     if (mounted) {
       setState(() {
         _points = fetchedPoints;
-        _balance = fetchedBalance > 0
-            ? fetchedBalance
-            : (fetchedPoints > 0 ? fetchedPoints.toDouble() : _balance);
+        _balance = fetchedBalance;
         _loading = false;
       });
     }
@@ -284,7 +408,7 @@ class _KingdomWalletAndLoyaltyViewState
   Widget build(BuildContext context) {
     final p = KPalette.of(context);
     final cur = kCurrency(context);
-    final displayPts = _points > 0 ? _points : _balance.round();
+    final displayPts = _points;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -390,6 +514,100 @@ class _KingdomWalletAndLoyaltyViewState
           ),
         ),
         const SizedBox(height: 12),
+        if (widget.isWalletPrimary) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  kTr(context, 'شحن المحفظة عبر ميسّر (Moyasar)', 'Top Up Wallet via Moyasar'),
+                  style: kText(13, weight: FontWeight.w700, color: p.ink),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [100.0, 250.0, 500.0, 1000.0].map((amt) {
+                    final isSel = _selectedTopUpAmount == amt && _customAmountController.text.isEmpty;
+                    return InkWell(
+                      onTap: () => setState(() {
+                        _selectedTopUpAmount = amt;
+                        _customAmountController.clear();
+                      }),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSel ? p.red : p.cream,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: isSel ? p.red : p.line),
+                        ),
+                        child: Text(
+                          '${amt.toInt()} $cur',
+                          style: kText(
+                            12,
+                            weight: FontWeight.w700,
+                            color: isSel ? Colors.white : p.ink,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _customAmountController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  style: kText(13, weight: FontWeight.w600, color: p.ink),
+                  decoration: InputDecoration(
+                    hintText: kTr(context, 'أو أدخل مبلغاً مخصصاً (ر.س)', 'Or enter custom amount (SAR)'),
+                    hintStyle: kText(12, color: p.muted),
+                    filled: true,
+                    fillColor: p.cream,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: p.line),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: p.line),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: _topUpLoading ? null : () => _startMoyasarTopUp(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: p.red,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: _topUpLoading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.credit_card_rounded, size: 18),
+                  label: Text(
+                    kTr(context, 'شحن الآن عبر ميسّر (Moyasar)', 'Top Up Now via Moyasar'),
+                    style: kText(13, weight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(
           widget.isWalletPrimary
               ? kTr(
@@ -638,184 +856,657 @@ class KingdomFilterChip extends StatelessWidget {
   }
 }
 
-/// Interactive story modal sheet matching `showStory(groupIndex, index)` in the reference.
+/// Full-screen immersive Facebook / Instagram Stories viewer with owner/admin delete control.
 Future<void> showKingdomStorySheet(
   BuildContext context, {
   required List<JabinHighlightEntity> groups,
   required int initialGroupIndex,
   ValueChanged<int>? onUserViewed,
+  VoidCallback? onStoryDeleted,
+  int? currentUserId,
 }) {
   final validGroups = groups.where((g) => g.highlights.isNotEmpty).toList();
   if (validGroups.isEmpty) return Future.value();
 
-  int groupIndex = initialGroupIndex.clamp(0, validGroups.length - 1);
-  int itemIndex = 0;
-  onUserViewed?.call(validGroups[groupIndex].user.id);
+  int? resolvedUserId = currentUserId;
+  bool resolvedIsAdmin = false;
+  try {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthAuthenticated) {
+      if (authState.user.id > 0) {
+        resolvedUserId ??= authState.user.id;
+      }
+      if (authState.user.userType == UserType.admin || authState.user.id == 2) {
+        resolvedIsAdmin = true;
+      }
+    }
+  } catch (_) {}
 
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: const Color(0x6622271E),
-    builder: (sheetCtx) => StatefulBuilder(
-      builder: (context, setSheetState) {
-        final p = KPalette.of(context);
-        final group = validGroups[groupIndex];
-        final items = group.highlights;
-        final safeItemIdx = itemIndex.clamp(0, items.length - 1);
-        final item = items[safeItemIdx];
+  final clampedIndex = initialGroupIndex.clamp(0, validGroups.length - 1);
 
-        return KingdomSheetScaffold(
-          title: group.user.name,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // .story-progress
-              Row(
-                children: [
-                  for (int i = 0; i < items.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 4),
-                    Expanded(
-                      child: Container(
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: i <= safeItemIdx
-                              ? p.red
-                              : (p.isDark ? p.line : const Color(0xFFDEDFD5)),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 13),
-              // .story-media
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.45,
-                  minHeight: 200,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: AspectRatio(
-                    aspectRatio: 1.35,
-                    child: KImage(
-                      url: item.mediaUrl,
-                      fallbackAsset: KAssets.forName(
-                        '${group.user.name} ${item.name}',
-                      ),
-                      fit: BoxFit.contain,
-                      fallbackFit: BoxFit.cover,
-                      background: p.isDark
-                          ? const Color(0xFF25241E)
-                          : const Color(0xFFEAE6DC),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                item.name,
-                style: kText(
-                  16,
-                  weight: FontWeight.w600,
-                  color: p.ink,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 20),
-              // .story-pagination
-              Row(
-                children: [
-                  Expanded(
-                    child: _StoryNavButton(
-                      label: kTr(context, 'السابق', 'Previous'),
-                      enabled: safeItemIdx > 0 || groupIndex > 0,
-                      onTap: () {
-                        setSheetState(() {
-                          if (safeItemIdx > 0) {
-                            itemIndex = safeItemIdx - 1;
-                          } else if (groupIndex > 0) {
-                            groupIndex--;
-                            itemIndex =
-                                validGroups[groupIndex].highlights.length - 1;
-                            onUserViewed?.call(validGroups[groupIndex].user.id);
-                          }
-                        });
-                      },
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        '${safeItemIdx + 1} / ${items.length}',
-                        style: kText(11, color: p.ink),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: _StoryNavButton(
-                      label: kTr(context, 'التالي', 'Next'),
-                      enabled: safeItemIdx < items.length - 1 ||
-                          groupIndex < validGroups.length - 1,
-                      onTap: () {
-                        setSheetState(() {
-                          if (safeItemIdx < items.length - 1) {
-                            itemIndex = safeItemIdx + 1;
-                          } else if (groupIndex < validGroups.length - 1) {
-                            groupIndex++;
-                            itemIndex = 0;
-                            onUserViewed?.call(validGroups[groupIndex].user.id);
-                          }
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
+  return Navigator.of(context, rootNavigator: true).push<void>(
+    PageRouteBuilder<void>(
+      opaque: true,
+      barrierColor: Colors.black,
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (_, _, _) => _KingdomFullScreenStoryViewer(
+        groups: validGroups,
+        initialGroupIndex: clampedIndex,
+        onUserViewed: onUserViewed,
+        onStoryDeleted: onStoryDeleted,
+        initialUserId: resolvedUserId,
+        initialIsAdmin: resolvedIsAdmin,
+      ),
+      transitionsBuilder: (_, animation, _, child) {
+        return FadeTransition(opacity: animation, child: child);
       },
     ),
   );
 }
 
-class _StoryNavButton extends StatelessWidget {
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
+class _KingdomFullScreenStoryViewer extends StatefulWidget {
+  final List<JabinHighlightEntity> groups;
+  final int initialGroupIndex;
+  final ValueChanged<int>? onUserViewed;
+  final VoidCallback? onStoryDeleted;
+  final int? initialUserId;
+  final bool initialIsAdmin;
 
-  const _StoryNavButton({
-    required this.label,
-    required this.enabled,
+  const _KingdomFullScreenStoryViewer({
+    required this.groups,
+    required this.initialGroupIndex,
+    this.onUserViewed,
+    this.onStoryDeleted,
+    this.initialUserId,
+    this.initialIsAdmin = false,
+  });
+
+  @override
+  State<_KingdomFullScreenStoryViewer> createState() =>
+      _KingdomFullScreenStoryViewerState();
+}
+
+class _KingdomFullScreenStoryViewerState
+    extends State<_KingdomFullScreenStoryViewer> {
+  late List<JabinHighlightEntity> _groups;
+  late int _groupIndex;
+  int _itemIndex = 0;
+  int? _currentUserId;
+  bool _isAdmin = false;
+  bool _isDeleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _groups = widget.groups
+        .map(
+          (g) => JabinHighlightEntity(
+            user: g.user,
+            highlights: List<HighlightEntity>.from(g.highlights),
+          ),
+        )
+        .toList();
+    _groupIndex = widget.initialGroupIndex.clamp(0, _groups.length - 1);
+    _currentUserId = widget.initialUserId;
+    _isAdmin = widget.initialIsAdmin;
+    _loadCurrentUser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_groups.isNotEmpty) {
+        widget.onUserViewed?.call(_groups[_groupIndex].user.id);
+      }
+    });
+  }
+
+  void _loadCurrentUser() {
+    try {
+      if (getIt.isRegistered<AuthCubit>()) {
+        final authState = getIt<AuthCubit>().state;
+        if (authState is AuthAuthenticated) {
+          if (authState.user.id > 0) {
+            _currentUserId ??= authState.user.id;
+          }
+          if (authState.user.userType == UserType.admin ||
+              authState.user.id == 2) {
+            _isAdmin = true;
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (!getIt.isRegistered<SharedPreferences>()) return;
+      final raw = getIt<SharedPreferences>().getString('CACHED_USER');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final rawId = decoded['id'] ?? decoded['user_id'] ?? decoded['uid'];
+        if (_currentUserId == null || _currentUserId! <= 0) {
+          if (rawId is int) {
+            _currentUserId = rawId;
+          } else if (rawId != null) {
+            _currentUserId = int.tryParse(rawId.toString());
+          }
+        }
+        final userType = (decoded['user_type'] ?? decoded['role'] ?? '')
+            .toString()
+            .toLowerCase();
+        if (userType == 'admin' || _currentUserId == 2) {
+          _isAdmin = true;
+        }
+      }
+    } catch (_) {}
+  }
+
+  bool _canDeleteStory(int ownerId) {
+    if (_isAdmin) return true;
+    return _currentUserId != null && _currentUserId == ownerId;
+  }
+
+  bool _isVideoItem(HighlightEntity item) {
+    final type = item.mediaType.toLowerCase();
+    final url = item.mediaUrl.toLowerCase();
+    return type == 'video' ||
+        url.endsWith('.mp4') ||
+        url.endsWith('.mov') ||
+        url.endsWith('.webm');
+  }
+
+  void _goNext() {
+    if (_groups.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final items = _groups[_groupIndex].highlights;
+    if (_itemIndex < items.length - 1) {
+      setState(() => _itemIndex++);
+    } else if (_groupIndex < _groups.length - 1) {
+      setState(() {
+        _groupIndex++;
+        _itemIndex = 0;
+      });
+      widget.onUserViewed?.call(_groups[_groupIndex].user.id);
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _goPrevious() {
+    if (_groups.isEmpty) return;
+    if (_itemIndex > 0) {
+      setState(() => _itemIndex--);
+    } else if (_groupIndex > 0) {
+      setState(() {
+        _groupIndex--;
+        _itemIndex = _groups[_groupIndex].highlights.length - 1;
+      });
+      widget.onUserViewed?.call(_groups[_groupIndex].user.id);
+    }
+  }
+
+  Future<void> _confirmAndDeleteCurrentStory() async {
+    if (_isDeleting || _groups.isEmpty) return;
+    final group = _groups[_groupIndex];
+    final safeIdx = _itemIndex.clamp(0, group.highlights.length - 1);
+    final item = group.highlights[safeIdx];
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) {
+        final p = KPalette.of(dlgCtx);
+        return AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            kTr(dlgCtx, 'حذف القصة', 'Delete Story'),
+            style: kText(17, weight: FontWeight.w700, color: p.ink),
+          ),
+          content: Text(
+            kTr(
+              dlgCtx,
+              'هل أنت متأكد من حذف هذه القصة نهائياً؟',
+              'Are you sure you want to permanently delete this story?',
+            ),
+            style: kText(
+              14,
+              color: p.ink.withValues(alpha: 0.78),
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dlgCtx).pop(false),
+              child: Text(
+                kTr(dlgCtx, 'إلغاء', 'Cancel'),
+                style: kText(
+                  14,
+                  weight: FontWeight.w600,
+                  color: p.ink.withValues(alpha: 0.72),
+                ),
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: p.red,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => Navigator.of(dlgCtx).pop(true),
+              child: Text(
+                kTr(dlgCtx, 'حذف', 'Delete'),
+                style: kText(14, weight: FontWeight.w700, color: Colors.white),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      final dio = getIt<Dio>();
+      final response = await dio.delete(ServerStrings.highlightById(item.id));
+      final ok = response.statusCode != null &&
+          response.statusCode! >= 200 &&
+          response.statusCode! < 300;
+      if (!ok) {
+        throw Exception('Delete failed');
+      }
+
+      widget.onStoryDeleted?.call();
+
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            kTr(context, 'تم حذف القصة بنجاح', 'Story deleted successfully'),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      final updatedHighlights = List<HighlightEntity>.from(group.highlights)
+        ..removeAt(safeIdx);
+      if (updatedHighlights.isEmpty) {
+        _groups.removeAt(_groupIndex);
+        if (_groups.isEmpty) {
+          Navigator.of(context).pop();
+          return;
+        }
+        setState(() {
+          _groupIndex = _groupIndex.clamp(0, _groups.length - 1);
+          _itemIndex = 0;
+          _isDeleting = false;
+        });
+      } else {
+        _groups[_groupIndex] = JabinHighlightEntity(
+          user: group.user,
+          highlights: updatedHighlights,
+        );
+        setState(() {
+          _itemIndex = safeIdx.clamp(0, updatedHighlights.length - 1);
+          _isDeleting = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            kTr(
+              context,
+              'تعذر حذف القصة، حاول مرة أخرى',
+              'Could not delete story, please try again',
+            ),
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_groups.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final group = _groups[_groupIndex];
+    final items = group.highlights;
+    final safeItemIdx = _itemIndex.clamp(0, items.length - 1);
+    final item = items[safeItemIdx];
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final canDelete = _canDeleteStory(group.user.id);
+    final isVideo = _isVideoItem(item);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragEnd: (details) {
+          if ((details.primaryVelocity ?? 0) > 300) {
+            Navigator.of(context).pop();
+          }
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Full-screen story media (video or image)
+            Positioned.fill(
+              child: isVideo
+                  ? _KingdomStoryVideoPlayer(
+                      key: ValueKey('${item.id}_${item.mediaUrl}'),
+                      url: item.mediaUrl,
+                    )
+                  : Container(
+                      color: Colors.black,
+                      alignment: Alignment.center,
+                      child: KImage(
+                        url: item.mediaUrl,
+                        fallbackAsset: KAssets.forName(
+                          '${group.user.name} ${item.name}',
+                        ),
+                        fit: BoxFit.contain,
+                        fallbackFit: BoxFit.cover,
+                        background: Colors.black,
+                      ),
+                    ),
+            ),
+
+            // Left / Right edge tap zones for Previous / Next (leaving center free for video play/pause)
+            Positioned(
+              left: 0,
+              top: 110,
+              bottom: 100,
+              width: 84,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: isRtl ? _goNext : _goPrevious,
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: 110,
+              bottom: 100,
+              width: 84,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: isRtl ? _goPrevious : _goNext,
+                child: const SizedBox.expand(),
+              ),
+            ),
+
+            // Top gradient + progress bars + user header + delete & close buttons
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.72),
+                      Colors.black.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Segmented story progress bars
+                        Row(
+                          children: [
+                            for (int i = 0; i < items.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 4),
+                              Expanded(
+                                child: Container(
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color: i <= safeItemIdx
+                                        ? Colors.white
+                                        : Colors.white.withValues(alpha: 0.32),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        // User avatar + name + delete (if owner/admin) + close
+                        Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.75),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: ClipOval(
+                                child: group.user.avatarUrl.isNotEmpty
+                                    ? KImage(
+                                        url: group.user.avatarUrl,
+                                        fallbackAsset:
+                                            KAssets.forName(group.user.name),
+                                        fit: BoxFit.cover,
+                                        background: const Color(0xFF2A2A2A),
+                                      )
+                                    : Container(
+                                        color: const Color(0xFF2A2A2A),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          group.user.name.isNotEmpty
+                                              ? group.user.name[0].toUpperCase()
+                                              : '?',
+                                          style: kText(
+                                            15,
+                                            weight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    group.user.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kText(
+                                      15,
+                                      weight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${safeItemIdx + 1} / ${items.length}',
+                                    style: kText(
+                                      11.5,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.75),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (canDelete) ...[
+                              _StoryCircleIconButton(
+                                icon: Icons.delete_outline,
+                                color: const Color(0xFFFF6B6B),
+                                isLoading: _isDeleting,
+                                tooltip: kTr(context, 'حذف القصة', 'Delete'),
+                                onTap: _confirmAndDeleteCurrentStory,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            _StoryCircleIconButton(
+                              icon: Icons.close_rounded,
+                              color: Colors.white,
+                              tooltip: kTr(context, 'إغلاق', 'Close'),
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Bottom gradient + caption + subtle navigation bar
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.78),
+                      Colors.black.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (item.name.trim().isNotEmpty)
+                          Text(
+                            item.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: kText(
+                              15,
+                              weight: FontWeight.w600,
+                              color: Colors.white,
+                              height: 1.45,
+                            ),
+                          ),
+                        if (items.length > 1 || _groups.length > 1) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton.icon(
+                                onPressed: (safeItemIdx > 0 || _groupIndex > 0)
+                                    ? _goPrevious
+                                    : null,
+                                icon: Icon(
+                                  isRtl
+                                      ? Icons.chevron_right_rounded
+                                      : Icons.chevron_left_rounded,
+                                  color: Colors.white70,
+                                  size: 20,
+                                ),
+                                label: Text(
+                                  kTr(context, 'السابق', 'Previous'),
+                                  style: kText(12.5, color: Colors.white70),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _goNext,
+                                icon: Icon(
+                                  isRtl
+                                      ? Icons.chevron_left_rounded
+                                      : Icons.chevron_right_rounded,
+                                  color: Colors.white70,
+                                  size: 20,
+                                ),
+                                label: Text(
+                                  kTr(context, 'التالي', 'Next'),
+                                  style: kText(12.5, color: Colors.white70),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StoryCircleIconButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool isLoading;
+
+  const _StoryCircleIconButton({
+    required this.icon,
+    required this.color,
+    required this.tooltip,
     required this.onTap,
+    this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final p = KPalette.of(context);
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.5,
-      child: KTap(
-        onTap: enabled ? onTap : null,
-        radius: BorderRadius.circular(10),
-        semanticLabel: label,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: p.cream,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: kText(12, weight: FontWeight.w500, color: p.ink),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: isLoading ? null : onTap,
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Center(
+              child: isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(icon, color: color, size: 21),
+            ),
           ),
         ),
       ),
@@ -826,7 +1517,7 @@ class _StoryNavButton extends StatelessWidget {
 /// Interactive product options bottom sheet matching `showProduct(id)` in `design_reference/index.html`.
 class KingdomProductOptionsSheet extends StatefulWidget {
   final Product product;
-  final void Function({
+  final FutureOr<void> Function({
     required double quantity,
     int? sizeId,
     int? cuttingOptionId,
@@ -845,7 +1536,7 @@ class KingdomProductOptionsSheet extends StatefulWidget {
   static Future<void> show({
     required BuildContext context,
     required Product product,
-    required void Function({
+    required FutureOr<void> Function({
       required double quantity,
       int? sizeId,
       int? cuttingOptionId,
@@ -880,6 +1571,7 @@ class _KingdomProductOptionsSheetState extends State<KingdomProductOptionsSheet>
   final Set<int> _excludedIds = {};
   int _qty = 1;
   int _galleryIdx = 0;
+  bool _isSubmitting = false;
 
   List<ProductPortion> get _portions => _p.portions;
 
@@ -1300,10 +1992,10 @@ class _KingdomProductOptionsSheetState extends State<KingdomProductOptionsSheet>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    cur,
-                    style: kText(10, color: p.muted),
+                  const SizedBox(width: 5),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: SarSymbol(size: 16, color: p.muted),
                   ),
                 ],
               ),
@@ -1370,17 +2062,26 @@ class _KingdomProductOptionsSheetState extends State<KingdomProductOptionsSheet>
           ),
         ),
         KTap(
-          onTap: _p.isEffectivelyAvailable
-              ? () {
-                  Navigator.of(context).pop();
-                  widget.onConfirmAdd(
-                    quantity: _qty.toDouble(),
-                    sizeId: _sizeId,
-                    cuttingOptionId: _cutId,
-                    packagingIds: _packId != null ? <int>[_packId!] : null,
-                    excludedPartIds:
-                        _excludedIds.isNotEmpty ? _excludedIds.toList() : null,
-                  );
+          onTap: (_p.isEffectivelyAvailable && !_isSubmitting)
+              ? () async {
+                  setState(() => _isSubmitting = true);
+                  try {
+                    await widget.onConfirmAdd(
+                      quantity: _qty.toDouble(),
+                      sizeId: _sizeId,
+                      cuttingOptionId: _cutId,
+                      packagingIds: _packId != null ? <int>[_packId!] : null,
+                      excludedPartIds:
+                          _excludedIds.isNotEmpty ? _excludedIds.toList() : null,
+                    );
+                    if (mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() => _isSubmitting = false);
+                    }
+                  }
                 }
               : null,
           radius: BorderRadius.circular(11),
@@ -1392,31 +2093,42 @@ class _KingdomProductOptionsSheetState extends State<KingdomProductOptionsSheet>
               color: _p.isEffectivelyAvailable ? p.red : p.disabledBg,
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  _p.isEffectivelyAvailable
-                      ? kTr(context, 'إضافة إلى السلة', 'Add to Cart')
-                      : kTr(context, 'غير متاح حاليًا', 'Out of stock'),
-                  style: kText(
-                    13,
-                    weight: FontWeight.w500,
-                    color: _p.isEffectivelyAvailable
-                        ? Colors.white
-                        : p.disabledFg,
+            child: _isSubmitting
+                ? const Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _p.isEffectivelyAvailable
+                            ? kTr(context, 'إضافة إلى السلة', 'Add to Cart')
+                            : kTr(context, 'غير متاح حاليًا', 'Out of stock'),
+                        style: kText(
+                          13,
+                          weight: FontWeight.w500,
+                          color: _p.isEffectivelyAvailable
+                              ? Colors.white
+                              : p.disabledFg,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      KSvgIcon(
+                        KIcon.bag,
+                        size: 20,
+                        color: _p.isEffectivelyAvailable
+                            ? Colors.white
+                            : p.disabledFg,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                KSvgIcon(
-                  KIcon.bag,
-                  size: 20,
-                  color: _p.isEffectivelyAvailable
-                      ? Colors.white
-                      : p.disabledFg,
-                ),
-              ],
-            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -1536,6 +2248,95 @@ class _DropdownContainer<T> extends StatelessWidget {
           dropdownColor: p.card,
           items: items,
           onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+
+class _KingdomStoryVideoPlayer extends StatefulWidget {
+  final String url;
+  const _KingdomStoryVideoPlayer({super.key, required this.url});
+
+  @override
+  State<_KingdomStoryVideoPlayer> createState() => _KingdomStoryVideoPlayerState();
+}
+
+class _KingdomStoryVideoPlayerState extends State<_KingdomStoryVideoPlayer> {
+  late final VideoPlayerController _controller;
+  bool _initialized = false;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..setLooping(true)
+      ..initialize().then((_) {
+        if (!mounted) return;
+        setState(() => _initialized = true);
+        _controller.play();
+      }).catchError((_) {
+        if (mounted) setState(() => _hasError = true);
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasError) {
+      return Container(
+        color: const Color(0xFF1F1D1A),
+        alignment: Alignment.center,
+        child: const Icon(Icons.videocam_off_rounded, color: Colors.white54, size: 42),
+      );
+    }
+    if (!_initialized) {
+      return Container(
+        color: const Color(0xFF1F1D1A),
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(color: Colors.white),
+      );
+    }
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          if (_controller.value.isPlaying) {
+            _controller.pause();
+          } else {
+            _controller.play();
+          }
+        });
+      },
+      child: Container(
+        color: Colors.black,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Center(
+              child: AspectRatio(
+                aspectRatio: _controller.value.aspectRatio > 0
+                    ? _controller.value.aspectRatio
+                    : 9 / 16,
+                child: VideoPlayer(_controller),
+              ),
+            ),
+            if (!_controller.value.isPlaying)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+              ),
+          ],
         ),
       ),
     );

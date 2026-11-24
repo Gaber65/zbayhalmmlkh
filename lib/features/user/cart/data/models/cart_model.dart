@@ -5,6 +5,8 @@ class CartLineModel {
   final int id;
   final int productId;
   final String productName;
+  final String? productNameAr;
+  final String? productNameEn;
   final String? productImageUrl;
   final double quantity;
   final double priceUnit;
@@ -24,6 +26,8 @@ class CartLineModel {
     required this.id,
     required this.productId,
     required this.productName,
+    this.productNameAr,
+    this.productNameEn,
     this.productImageUrl,
     required this.quantity,
     required this.priceUnit,
@@ -56,6 +60,8 @@ class CartLineModel {
       id: (json['id'] as num).toInt(),
       productId: (json['product_id'] as num).toInt(),
       productName: json['product_name'] as String? ?? '',
+      productNameAr: json['product_name_ar'] as String?,
+      productNameEn: json['product_name_en'] as String?,
       productImageUrl: json['product_image_url'] as String?,
       quantity: (json['quantity'] as num?)?.toDouble() ?? 1.0,
       priceUnit: (json['price_unit'] as num?)?.toDouble() ?? 0.0,
@@ -117,6 +123,8 @@ class CartLineModel {
       id: id,
       productId: productId,
       productName: productName,
+      productNameAr: productNameAr,
+      productNameEn: productNameEn,
       productImageUrl: productImageUrl,
       quantity: quantity,
       priceUnit: priceUnit,

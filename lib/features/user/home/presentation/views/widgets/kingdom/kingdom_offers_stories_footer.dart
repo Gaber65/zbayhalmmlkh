@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:dhabayih_lmamlaka/core/widgets/story_video_thumbnail.dart';
 import '../../../../../offers/domain/entities/offer_entity.dart';
 import '../../../../domain/entities/home_data.dart';
 import 'kingdom_design.dart';
@@ -490,62 +491,62 @@ class KingdomStoriesSection extends StatelessWidget {
     int index,
   ) {
     final p = KPalette.of(context);
-    // Match reference: first two rings are red (#b23b32), third+ or viewed rings are muted (#cfcec2).
     final isMutedRing = index >= 2 || viewedUserIds.contains(group.user.id);
     final ringColor = isMutedRing
         ? p.storyRingMuted
         : (p.isDark ? p.red : const Color(0xFFB23B32));
-    final hasAvatar = group.user.avatarUrl.trim().isNotEmpty;
+
+    final firstItem = group.highlights.isNotEmpty ? group.highlights.first : null;
+    final bool isVideo = firstItem != null &&
+        (firstItem.mediaType.toLowerCase() == 'video' ||
+            firstItem.mediaUrl.toLowerCase().endsWith('.mp4') ||
+            firstItem.mediaUrl.toLowerCase().endsWith('.mov') ||
+            firstItem.mediaUrl.toLowerCase().endsWith('.webm'));
+    final mediaUrl = firstItem?.mediaUrl.trim() ?? '';
+    final avatarUrl = group.user.avatarUrl.trim();
+    final displayImageUrl = (!isVideo && mediaUrl.isNotEmpty)
+        ? mediaUrl
+        : avatarUrl;
 
     return KTap(
       onTap: () => onGroupTap(index),
-      radius: BorderRadius.circular(12),
+      radius: BorderRadius.circular(32),
       semanticLabel: group.user.name,
-      child: SizedBox(
-        width: 75,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      child: Container(
+        width: 62,
+        height: 62,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: ringColor, width: 2),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
           children: [
             Container(
-              width: 53,
-              height: 53,
-              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
+                color: isVideo ? const Color(0xFF1F1D1A) : p.storyInnerBg,
                 shape: BoxShape.circle,
-                border: Border.all(color: ringColor, width: 1.5),
               ),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: p.storyInnerBg,
-                  shape: BoxShape.circle,
-                ),
-                clipBehavior: Clip.antiAlias,
-                alignment: Alignment.center,
-                child: hasAvatar
-                    ? KImage(
-                        url: group.user.avatarUrl,
-                        fallbackAsset: KAssets.sheep,
-                        fit: BoxFit.cover,
-                        background: p.storyInnerBg,
-                      )
-                    : KSvgIcon(
-                        index == 1 ? KIcon.box : KIcon.logo,
-                        size: 25,
-                        color: p.storyIconFg,
-                      ),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              group.user.name,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: kText(
-                10,
-                color: p.ink,
-                height: 1.5,
-              ),
+              clipBehavior: Clip.antiAlias,
+              alignment: Alignment.center,
+              child: isVideo && mediaUrl.isNotEmpty
+                  ? StoryVideoThumbnail(
+                      key: ValueKey('home_vid_${firstItem.id}_$mediaUrl'),
+                      url: mediaUrl,
+                    )
+                  : displayImageUrl.isNotEmpty
+                      ? KImage(
+                          url: displayImageUrl,
+                          fallbackAsset: KAssets.meat,
+                          fit: BoxFit.cover,
+                          background: p.storyInnerBg,
+                        )
+                      : KSvgIcon(
+                          KIcon.logo,
+                          size: 26,
+                          color: isVideo ? Colors.white70 : p.storyIconFg,
+                        ),
             ),
           ],
         ),

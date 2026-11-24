@@ -97,107 +97,100 @@ class KingdomHeaderWidget extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                 ],
-                Expanded(
-                  child: KTap(
-                    onTap: onLocationTap,
-                    radius: BorderRadius.circular(10),
-                    semanticLabel: kTr(
-                      context,
-                      'عرض عنوان التوصيل',
-                      'Delivery address',
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: compact ? 30 : 34,
-                          height: compact ? 32 : 34,
-                          decoration: BoxDecoration(
-                            color: p.logoCircleBg,
-                            shape: BoxShape.circle,
-                          ),
-                          alignment: Alignment.center,
-                          child: KSvgIcon(
-                            KIcon.logo,
-                            size: compact ? 22 : 25,
-                            height: compact ? 25 : 28,
-                            color: p.red,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                kTr(
-                                  context,
-                                  'ذبائح المملكة',
-                                  'Dhabayih Al-Mamlaka',
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kText(
-                                  compact ? 13 : 14,
-                                  weight: FontWeight.w600,
-                                  color: p.ink,
-                                  height: 1.5,
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: maxLocWidth,
-                                      ),
-                                      child: Text(
-                                        locText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: kText(
-                                          10,
-                                          weight: FontWeight.w400,
-                                          color: locSubColor,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  KSvgIcon(
-                                    KIcon.down,
-                                    size: 13,
-                                    color: locSubColor,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                // Right side (Start in RTL): Official Logo + Favorites + Notifications
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    Container(
+                      width: compact ? 34 : 38,
+                      height: compact ? 34 : 38,
+                      decoration: BoxDecoration(
+                        color: p.logoCircleBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.line, width: 1),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      padding: const EdgeInsets.all(2),
+                      child: Image.asset(
+                        'assets/images/app_logo.webp',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     _HeaderIconButton(
                       icon: KIcon.heart,
                       semanticLabel: kTr(context, 'المفضلة', 'Favorites'),
                       badgeCount: favoritesCount,
                       onTap: onFavoritesTap,
                     ),
-                    const SizedBox(width: 3),
                     _HeaderIconButton(
                       icon: KIcon.bell,
                       semanticLabel: kTr(context, 'الإشعارات', 'Notifications'),
                       onTap: onNotificationsTap,
                     ),
                   ],
+                ),
+                const SizedBox(width: 8),
+                // Left side (End in RTL): Location Pin + Delivery / Branch selector
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: KTap(
+                      onTap: onLocationTap,
+                      radius: BorderRadius.circular(12),
+                      semanticLabel: kTr(
+                        context,
+                        'عرض عنوان التوصيل',
+                        'Delivery address',
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.cream,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: p.line),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.location_on_rounded,
+                              size: 16,
+                              color: p.red,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: maxLocWidth,
+                                ),
+                                child: Text(
+                                  locText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kText(
+                                    11.5,
+                                    weight: FontWeight.w600,
+                                    color: p.ink,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            KSvgIcon(
+                              KIcon.down,
+                              size: 13,
+                              color: locSubColor,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -445,22 +438,22 @@ class KingdomWelcomeLineWidget extends StatelessWidget {
     final greetingColor = p.isDark ? p.muted : const Color(0xFF6A7065);
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 35),
-      padding: EdgeInsets.symmetric(horizontal: pad, vertical: 4),
+      constraints: const BoxConstraints(minHeight: 42),
+      padding: EdgeInsets.symmetric(horizontal: pad, vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
             child: Text.rich(
               TextSpan(
-                style: kText(11, color: greetingColor, height: 1.5),
+                style: kText(13, color: greetingColor, height: 1.5),
                 children: [
                   TextSpan(text: kTr(context, 'حيّاك، ', 'Welcome, ')),
                   TextSpan(
                     text: name,
                     style: kText(
-                      11,
-                      weight: FontWeight.w500,
+                      14.5,
+                      weight: FontWeight.w700,
                       color: p.ink,
                       height: 1.5,
                     ),
@@ -471,7 +464,7 @@ class KingdomWelcomeLineWidget extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -485,23 +478,23 @@ class KingdomWelcomeLineWidget extends StatelessWidget {
                     semanticLabel: kTr(context, 'رصيد الحساب', 'Account Balance'),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 3,
-                        horizontal: 2,
+                        vertical: 4,
+                        horizontal: 3,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             kTr(context, 'رصيد الحساب ', 'Balance '),
-                            style: kText(10, color: p.gold, height: 1.4),
+                            style: kText(12, weight: FontWeight.w600, color: p.gold, height: 1.4),
                           ),
                           Directionality(
                             textDirection: TextDirection.ltr,
                             child: Text(
                               kFormatNumber(displayBalance),
                               style: kText(
-                                10,
-                                weight: FontWeight.w600,
+                                13,
+                                weight: FontWeight.w700,
                                 color: p.goldStrong,
                                 height: 1.4,
                               ),
@@ -522,15 +515,15 @@ class KingdomWelcomeLineWidget extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 3,
-                        horizontal: 2,
+                        vertical: 4,
+                        horizontal: 3,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           KSvgIcon(
                             KIcon.star,
-                            size: 12,
+                            size: 15,
                             color: p.gold,
                           ),
                           const SizedBox(width: 5),
@@ -543,10 +536,8 @@ class KingdomWelcomeLineWidget extends StatelessWidget {
                                   )
                                 : kTr(context, 'المكافآت', 'Rewards'),
                             style: kText(
-                              10,
-                              weight: explicitPoints > 0
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
+                              12.5,
+                              weight: FontWeight.w700,
                               color: explicitPoints > 0 ? p.goldStrong : p.gold,
                               height: 1.4,
                             ),
@@ -634,9 +625,6 @@ class _KingdomBannerSectionWidgetState extends State<KingdomBannerSectionWidget>
     final pad = kPagePadding(context);
     final safeIndex = _index.clamp(0, widget.banners.length - 1);
     final banner = widget.banners[safeIndex];
-    final hasAction = banner.offerId != null ||
-        (banner.deepLink != null && banner.deepLink!.trim().isNotEmpty) ||
-        banner.bannerType == 'offer';
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: pad),
@@ -659,92 +647,16 @@ class _KingdomBannerSectionWidgetState extends State<KingdomBannerSectionWidget>
                 border: Border.all(color: p.line),
               ),
               clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AspectRatio(
-                    aspectRatio: compact ? 2.25 : 2.35,
-                    child: KImage(
-                      url: banner.imageUrl,
-                      fallbackAsset:
-                          safeIndex.isEven ? KAssets.meat : KAssets.sheep,
-                      fit: BoxFit.cover,
-                      fallbackFit: BoxFit.cover,
-                      background: const Color(0xFF26241E),
-                    ),
-                  ),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 49),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            banner.name.isNotEmpty
-                                ? banner.name
-                                : kTr(
-                                    context,
-                                    'اختيارات تليق بسفرتك',
-                                    'Selections worthy of your table',
-                                  ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: kText(
-                              compact ? 13 : 15,
-                              weight: FontWeight.w600,
-                              color: p.ink,
-                              height: 1.6,
-                            ),
-                          ),
-                        ),
-                        if (hasAction) ...[
-                          const SizedBox(width: 8),
-                          KTap(
-                            onTap: () => widget.onBannerTap(banner),
-                            radius: BorderRadius.circular(8),
-                            semanticLabel: '${kTr(context, 'فتح', 'Open')} ${banner.name}',
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 35),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 8 : 9,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.red,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    kTr(context, 'تسوق الآن', 'Shop Now'),
-                                    style: kText(
-                                      compact ? 9 : 10,
-                                      weight: FontWeight.w500,
-                                      color: Colors.white,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  KSvgIcon(
-                                    KIcon.arrow,
-                                    size: 13,
-                                    color: Colors.white,
-                                    flipX: !isAr,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+              child: AspectRatio(
+                aspectRatio: compact ? 2.25 : 2.35,
+                child: KImage(
+                  url: banner.imageUrl,
+                  fallbackAsset:
+                      safeIndex.isEven ? KAssets.meat : KAssets.sheep,
+                  fit: BoxFit.cover,
+                  fallbackFit: BoxFit.cover,
+                  background: const Color(0xFF26241E),
+                ),
               ),
             ),
           ),

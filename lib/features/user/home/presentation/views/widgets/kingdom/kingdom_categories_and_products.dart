@@ -5,6 +5,7 @@ import '../../../../../catalog/domain/entities/category.dart';
 import '../../../../../catalog/domain/entities/product.dart';
 import '../../../../../favorites/presentation/manager/favorites_cubit.dart';
 import '../../../../../favorites/presentation/manager/favorites_state.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'kingdom_design.dart';
 import 'kingdom_header_and_banner.dart';
 
@@ -349,7 +350,6 @@ class KingdomProductCard extends StatelessWidget {
     final cardPrice = product.cardDisplayPrice;
     final weightKg = product.weightKg;
     final titleText = product.localizedTitle(context);
-    final cur = kCurrency(context);
 
     bool isFav = isFavoriteOverride ?? false;
     if (isFavoriteOverride == null) {
@@ -540,17 +540,24 @@ class KingdomProductCard extends StatelessWidget {
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              weightKg != null && weightKg > 0
-                                  ? '$cur / ${kFormatNumber(weightKg)} ${kTr(context, 'كجم', 'kg')}'
-                                  : cur,
-                              style: kText(
-                                10,
-                                weight: FontWeight.w400,
-                                color: p.muted,
-                                height: 1.3,
-                              ),
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SarSymbol(size: 13, color: p.muted),
+                                if (weightKg != null && weightKg > 0) ...[
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '/ ${kFormatNumber(weightKg)} ${kTr(context, 'كجم', 'kg')}',
+                                    style: kText(
+                                      10,
+                                      weight: FontWeight.w400,
+                                      color: p.muted,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                           if (onOffer)

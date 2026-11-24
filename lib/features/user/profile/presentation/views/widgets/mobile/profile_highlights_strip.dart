@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/story_video_thumbnail.dart';
 import 'package:dhabayih_lmamlaka/features/user/home/domain/entities/home_data.dart';
+import 'package:dhabayih_lmamlaka/features/user/home/presentation/views/widgets/kingdom/kingdom_sheets.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/domain/entities/profile.dart';
-import 'package:dhabayih_lmamlaka/features/user/home/presentation/views/widgets/jabin_highlight_widget.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/highlight_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/highlight_state.dart';
 import '../../highlight_editor_screen.dart';
@@ -118,6 +119,7 @@ class ProfileHighlightsStrip extends StatelessWidget {
     List<HighlightEntity> highlights,
     int initialIndex,
   ) {
+    final cubit = context.read<HighlightCubit>();
     final highlightGroup = JabinHighlightEntity(
       user: HighlightUser(
         id: profile.id,
@@ -128,32 +130,12 @@ class ProfileHighlightsStrip extends StatelessWidget {
       highlights: highlights,
     );
 
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        barrierDismissible: true,
-        pageBuilder: (context, _, __) {
-          return FullStoryViewerModal(
-            highlightsGroup: [highlightGroup],
-            initialGroupIndex: 0,
-            onUserStoryViewed: (_) {},
-          );
-        },
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            ),
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.92, end: 1.0).animate(
-                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-              ),
-              child: child,
-            ),
-          );
-        },
-      ),
+    showKingdomStorySheet(
+      context,
+      groups: [highlightGroup],
+      initialGroupIndex: 0,
+      currentUserId: profile.id,
+      onStoryDeleted: () => cubit.fetchMyHighlights(profile.id),
     );
   }
 
@@ -269,29 +251,62 @@ class ProfileHighlightsStrip extends StatelessWidget {
                                   width: 1.5,
                                 ),
                               ),
-                              child: CircleAvatar(
-                                radius: 30,
-                                backgroundColor:
-                                    colorScheme.surfaceContainerHighest,
-                                child: ClipOval(
-                                  child: CachedNetworkImage(
-                                    imageUrl: highlights
-                                        .last
-                                        .mediaUrl, // Show latest media as cover
+                              child: Builder(
+                                builder: (context) {
+                                  final latest = highlights.last;
+                                  final url = latest.mediaUrl.trim();
+                                  final isVideo = latest.mediaType
+                                          .toLowerCase() ==
+                                      'video' ||
+                                      url.toLowerCase().endsWith('.mp4') ||
+                                      url.toLowerCase().endsWith('.mov') ||
+                                      url.toLowerCase().endsWith('.webm');
+
+                                  return SizedBox(
                                     width: 60,
                                     height: 60,
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
-                                      color:
-                                          colorScheme.surfaceContainerHighest,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        ClipOval(
+                                          child: isVideo && url.isNotEmpty
+                                              ? StoryVideoThumbnail(
+                                                  key: ValueKey(
+                                                    'prof_vid_${latest.id}_$url',
+                                                  ),
+                                                  url: url,
+                                                  width: 60,
+                                                  height: 60,
+                                                )
+                                              : CachedNetworkImage(
+                                                  imageUrl: url,
+                                                  width: 60,
+                                                  height: 60,
+                                                  fit: BoxFit.cover,
+                                                  placeholder: (context, url) =>
+                                                      Container(
+                                                    color: colorScheme
+                                                        .surfaceContainerHighest,
+                                                  ),
+                                                  errorWidget:
+                                                      (context, url, error) =>
+                                                          Container(
+                                                    color: colorScheme
+                                                        .surfaceContainerHighest,
+                                                    alignment: Alignment.center,
+                                                    child: Icon(
+                                                      Icons.image_outlined,
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                      size: 22,
+                                                    ),
+                                                  ),
+                                                ),
+                                        ),
+                                      ],
                                     ),
-                                    errorWidget: (context, url, error) => Icon(
-                                      Icons.broken_image_rounded,
-                                      color: colorScheme.onSurfaceVariant,
-                                      size: 24,
-                                    ),
-                                  ),
-                                ),
+                                  );
+                                },
                               ),
                             ),
                             const SizedBox(height: 6),

@@ -35,10 +35,13 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="AIzaSyAOVYRIgupAurZup5y1PRh8Ismb1A3lLao" />
-        <!-- Default Notification Channel for FCM Push Notifications -->
+        <!-- Default Notification Channel & Transparent Small Icon for FCM Push Notifications -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="high_importance_channel" />
+            android:value="high_importance_channel_v3" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
     </application>
     <!-- Notification & Vibration permissions -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

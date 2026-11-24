@@ -130,7 +130,7 @@ class _ProductsByCategoryMobileViewState
           List<int>? packagingIds,
           List<int>? excludedPartIds,
         }) {
-          _performAddToCart(
+          return _performAddToCart(
             context,
             product: product,
             quantity: quantity,

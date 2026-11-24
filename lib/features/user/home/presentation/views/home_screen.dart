@@ -204,7 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       FirebaseMessaging.instance.subscribeToTopic('all');
     } catch (e) {
-      debugPrint('Failed to subscribe to topic: $e');
     }
 
     if (!getIt.isRegistered<AuthRepository>()) return;
@@ -615,6 +614,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() => _viewedStoryUserIds.add(userId));
                     }
                   },
+                  onStoryDeleted: () {
+                    if (mounted) {
+                      context.read<HomeCubit>().fetchHomeData();
+                    }
+                  },
                 );
               },
             );
@@ -824,7 +828,7 @@ class _HomeScreenState extends State<HomeScreen> {
           List<int>? packagingIds,
           List<int>? excludedPartIds,
         }) {
-          _performAddToCart(
+          return _performAddToCart(
             context,
             product: product,
             quantity: quantity,

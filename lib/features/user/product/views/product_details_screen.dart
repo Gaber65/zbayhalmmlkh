@@ -203,8 +203,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final cs = Theme.of(context).colorScheme;
     final s = S.of(context);
 
-    return BlocProvider(
-      create: (_) => getIt<CartCubit>(),
+    return BlocProvider.value(
+      value: getIt<CartCubit>(),
       child: BlocListener<CartCubit, CartState>(
         listener: (ctx, state) {
           if (state is CartItemAdded) {
