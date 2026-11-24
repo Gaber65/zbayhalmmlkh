@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/domain/entities/cart.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/presentation/manager/cart_cubit.dart';
@@ -17,19 +18,24 @@ class CartItemCard extends StatelessWidget {
     final s = S.of(context);
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
+    final cuttingFee = line.cuttingPrice > 0
+        ? line.cuttingPrice
+        : (line.cuttingOption?.extraPrice ?? 0.0);
     final cuttingName = line.cuttingOption != null
-        ? (isAr
-              ? (line.cuttingOption!.nameAr ?? line.cuttingOption!.name)
-              : (line.cuttingOption!.nameEn ?? line.cuttingOption!.name))
+        ? '${isAr ? (line.cuttingOption!.nameAr ?? line.cuttingOption!.name) : (line.cuttingOption!.nameEn ?? line.cuttingOption!.name)}${cuttingFee > 0 ? " (+${cuttingFee.toStringAsFixed(0)} ${s.sar})" : ""}'
         : null;
 
     final pkgNames = line.packagingOptions
-        .map((p) => isAr ? (p.nameAr ?? p.name) : (p.nameEn ?? p.name))
-        .join(', ');
+        .map((p) {
+          final name = isAr ? (p.nameAr ?? p.name) : (p.nameEn ?? p.name);
+          final fee = p.extraPrice ?? 0.0;
+          return fee > 0 ? '$name (+${fee.toStringAsFixed(0)} ${s.sar})' : name;
+        })
+        .join('، ');
 
     final excludedNames = line.excludedParts
         .map((p) => isAr ? (p.nameAr ?? p.name) : (p.nameEn ?? p.name))
-        .join(', ');
+        .join('، ');
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -81,7 +87,7 @@ class CartItemCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            line.productName,
+                            line.localizedName(isAr),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
@@ -101,14 +107,16 @@ class CartItemCard extends StatelessWidget {
                           onPressed: () {
                             context.read<CartCubit>().removeFromCart(
                               productId: line.productId,
+                              sizeId: line.sizeId,
+                              lineId: line.id,
                             );
                           },
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '${line.priceUnit.toStringAsFixed(2)} ${s.sar}',
+                    SarPriceText(
+                      amountText: line.priceUnit.toStringAsFixed(2),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: cs.primary,
                         fontWeight: FontWeight.bold,
@@ -119,7 +127,8 @@ class CartItemCard extends StatelessWidget {
               ),
             ],
           ),
-          if (cuttingName != null ||
+          if ((line.sizeName != null && line.sizeName!.isNotEmpty) ||
+              cuttingName != null ||
               pkgNames.isNotEmpty ||
               excludedNames.isNotEmpty ||
               (line.notes != null && line.notes!.isNotEmpty)) ...[
@@ -130,6 +139,12 @@ class CartItemCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (line.sizeName != null && line.sizeName!.isNotEmpty)
+                  OptionBadge(
+                    icon: Icons.straighten_rounded,
+                    label: '${isAr ? "الحجم" : "Size"}: ${line.sizeName}',
+                    color: Colors.teal,
+                  ),
                 if (cuttingName != null)
                   OptionBadge(
                     icon: Icons.content_cut_rounded,
@@ -202,25 +217,33 @@ class CartItemCard extends StatelessWidget {
                           context.read<CartCubit>().updateCartItem(
                             productId: line.productId,
                             quantity: line.quantity - 1,
+                            sizeId: line.sizeId,
+                            lineId: line.id,
                           );
                         } else {
                           context.read<CartCubit>().removeFromCart(
                             productId: line.productId,
+                            sizeId: line.sizeId,
+                            lineId: line.id,
                           );
                         }
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        child: Icon(Icons.remove, size: 16),
+                        child: Icon(Icons.remove, size: 16, color: cs.onSurface),
                       ),
                     ),
-                    Text(
-                      '${line.quantity.toInt()}',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '${line.quantity.toInt()}',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: cs.onSurface,
+                        ),
                       ),
                     ),
                     InkWell(
@@ -228,21 +251,23 @@ class CartItemCard extends StatelessWidget {
                         context.read<CartCubit>().updateCartItem(
                           productId: line.productId,
                           quantity: line.quantity + 1,
+                          sizeId: line.sizeId,
+                          lineId: line.id,
                         );
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        child: Icon(Icons.add, size: 16),
+                        child: Icon(Icons.add, size: 16, color: cs.onSurface),
                       ),
                     ),
                   ],
                 ),
               ),
-              Text(
-                '${line.lineTotal.toStringAsFixed(2)} ${s.sar}',
+              SarPriceText(
+                amountText: line.lineTotal.toStringAsFixed(2),
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: cs.onSurface,

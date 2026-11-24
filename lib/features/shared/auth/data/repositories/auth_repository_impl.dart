@@ -24,6 +24,12 @@ class AuthRepositoryImpl implements AuthRepository {
   /// Automatically fetches the FCM token and registers the device with backend after successful OTP verification.
   Future<void> _registerFcmDeviceToken() async {
     try {
+      if (!kIsWeb && Platform.isIOS) {
+        final apnsToken = await FirebaseMessaging.instance.getAPNSToken();
+        if (apnsToken == null) {
+          return;
+        }
+      }
       final fcmToken = await FirebaseMessaging.instance.getToken();
       if (fcmToken != null && fcmToken.isNotEmpty) {
         final deviceType = kIsWeb
@@ -39,9 +45,7 @@ class AuthRepositoryImpl implements AuthRepository {
           deviceType: deviceType,
         );
       }
-    } catch (e) {
-      print('FCM Token registration error after OTP verification: $e');
-    }
+    } catch (_) {}
   }
 
   @override
@@ -55,9 +59,9 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> register(String email) async {
+  Future<Either<Failure, void>> register(String email, {String? name}) async {
     try {
-      await remoteDataSource.register(email);
+      await remoteDataSource.register(email, name: name);
       return const Right(null);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.errorMessageModel));
@@ -67,30 +71,13 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, User>> verifyLoginOtp(String email, String otp) async {
     try {
-      print('========== VERIFY LOGIN OTP ==========');
-      print('Email: $email');
-      print('OTP: $otp');
-
       final userModel = await remoteDataSource.verifyLoginOtp(email, otp);
-
-      print('API Response: ${userModel.toJson()}');
-
       await localDataSource.cacheUser(userModel);
-
-      print('User cached successfully.');
-
       await _registerFcmDeviceToken();
-
-      print('FCM device registered.');
-
       return Right(userModel.toDomain());
     } on ServerException catch (e) {
-      print('ServerException: ${e.errorMessageModel.message}');
       return Left(ServerFailure(e.errorMessageModel));
-    } catch (e, s) {
-      print('Exception: $e');
-      print(s);
-
+    } catch (e) {
       return Left(
         ServerFailure(
           ErrorMessageModel(
@@ -110,30 +97,13 @@ class AuthRepositoryImpl implements AuthRepository {
     String otp,
   ) async {
     try {
-      print('========== VERIFY REGISTER OTP ==========');
-      print('Email: $email');
-      print('OTP: $otp');
-
       final userModel = await remoteDataSource.verifyRegisterOtp(email, otp);
-
-      print('API Response: ${userModel.toJson()}');
-
       await localDataSource.cacheUser(userModel);
-
-      print('User cached successfully.');
-
       await _registerFcmDeviceToken();
-
-      print('FCM device registered.');
-
       return Right(userModel.toDomain());
     } on ServerException catch (e) {
-      print('ServerException: ${e.errorMessageModel.message}');
       return Left(ServerFailure(e.errorMessageModel));
-    } catch (e, s) {
-      print('Exception: $e');
-      print(s);
-
+    } catch (e) {
       return Left(
         ServerFailure(
           ErrorMessageModel(

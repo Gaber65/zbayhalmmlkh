@@ -6,11 +6,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dhabayih_lmamlaka/core/app_cubit/app_cubit.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
 import 'package:dhabayih_lmamlaka/core/theme/colors.dart';
+import 'package:dhabayih_lmamlaka/core/utils/validators.dart';
 import 'package:dhabayih_lmamlaka/core/widgets/ambient_glow.dart';
 import 'package:dhabayih_lmamlaka/core/widgets/responsive_layout.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../manager/auth_cubit.dart';
 import '../manager/auth_state.dart';
+import '../widgets/country_code_picker.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -20,38 +22,94 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _emailController = TextEditingController();
-  final FocusNode _emailFocus = FocusNode();
+  bool _isPhoneMode = true;
+  CountryDialCode _selectedCountry = CountryDialCode.supported.first;
+  final _nameController = TextEditingController();
+  final _identifierController = TextEditingController();
+  final FocusNode _inputFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    _emailFocus.addListener(() {
+    _inputFocus.addListener(() {
       if (mounted) setState(() {});
     });
   }
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _emailFocus.dispose();
+    _nameController.dispose();
+    _identifierController.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
   void _handleRegister() {
-    final email = _emailController.text.trim();
+    final fullName = _nameController.text.trim();
+    final input = _identifierController.text.trim();
+    final isArabic = context.read<AppCubit>().state.locale.languageCode == 'ar';
 
-    if (email.isEmpty) {
+    if (fullName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(S.of(context).email_hint),
+          content: Text(
+            isArabic ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
 
-    context.read<AuthCubit>().register(email);
+    if (input.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isPhoneMode
+                ? (isArabic ? 'يرجى إدخال رقم الجوال' : 'Please enter your phone number')
+                : (isArabic ? 'يرجى إدخال البريد الإلكتروني' : 'Please enter your email'),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    String finalIdentifier;
+    if (_isPhoneMode) {
+      final normalized = _selectedCountry.formatE164(input);
+      if (normalized == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isArabic
+                  ? 'يرجى إدخال رقم جوال صحيح (${_selectedCountry.dialCode})'
+                  : 'Please enter a valid mobile number (${_selectedCountry.dialCode})',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      finalIdentifier = normalized;
+    } else {
+      if (Validators.email(input) != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isArabic
+                  ? 'يرجى إدخال بريد إلكتروني صالح'
+                  : 'Please enter a valid email address',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      finalIdentifier = input;
+    }
+
+    context.read<AuthCubit>().register(finalIdentifier, name: fullName);
   }
 
   @override
@@ -294,7 +352,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ],
                               ),
                               child: Image.asset(
-                                'assets/images/app_logo.png',
+                                'assets/images/app_logo.webp',
                                 fit: BoxFit.contain,
                               ),
                             ),
@@ -355,8 +413,187 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                // Dual Channel Selector Tabs
+                                Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withOpacity(0.06)
+                                        : AppColors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant
+                                          .withOpacity(0.5),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            if (!_isPhoneMode) {
+                                              setState(() {
+                                                _isPhoneMode = true;
+                                                _identifierController.clear();
+                                              });
+                                            }
+                                          },
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            padding: const EdgeInsets.symmetric(vertical: 10),
+                                            decoration: BoxDecoration(
+                                              color: _isPhoneMode
+                                                  ? primaryColor
+                                                  : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(12),
+                                              boxShadow: _isPhoneMode
+                                                  ? [
+                                                      BoxShadow(
+                                                        color: primaryColor.withOpacity(0.3),
+                                                        blurRadius: 8,
+                                                        offset: const Offset(0, 2),
+                                                      )
+                                                    ]
+                                                  : [],
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.phone_android_rounded,
+                                                  size: 18,
+                                                  color: _isPhoneMode
+                                                      ? Colors.white
+                                                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                                      ? 'رقم الجوال (SMS)'
+                                                      : 'Phone (SMS)',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: _isPhoneMode
+                                                        ? Colors.white
+                                                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            if (_isPhoneMode) {
+                                              setState(() {
+                                                _isPhoneMode = false;
+                                                _identifierController.clear();
+                                              });
+                                            }
+                                          },
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            padding: const EdgeInsets.symmetric(vertical: 10),
+                                            decoration: BoxDecoration(
+                                              color: !_isPhoneMode
+                                                  ? primaryColor
+                                                  : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(12),
+                                              boxShadow: !_isPhoneMode
+                                                  ? [
+                                                      BoxShadow(
+                                                        color: primaryColor.withOpacity(0.3),
+                                                        blurRadius: 8,
+                                                        offset: const Offset(0, 2),
+                                                      )
+                                                    ]
+                                                  : [],
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.mail_outline_rounded,
+                                                  size: 18,
+                                                  color: !_isPhoneMode
+                                                      ? Colors.white
+                                                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                                      ? 'البريد الإلكتروني'
+                                                      : 'Email',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: !_isPhoneMode
+                                                        ? Colors.white
+                                                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+
+                                // Customer Full Name Field
                                 Text(
-                                  S.of(context).email_label,
+                                  context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                      ? 'الاسم الكامل'
+                                      : 'Full Name',
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                        color: onSurfaceColor,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Theme.of(context).colorScheme.surface.withValues(alpha: 0.6)
+                                        : AppColors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: TextField(
+                                    controller: _nameController,
+                                    keyboardType: TextInputType.name,
+                                    textCapitalization: TextCapitalization.words,
+                                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: onSurfaceColor),
+                                    decoration: InputDecoration(
+                                      hintText: context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                          ? 'أدخل اسمك الكامل'
+                                          : 'Enter your full name',
+                                      prefixIcon: Icon(
+                                        Icons.person_outline_rounded,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                      border: InputBorder.none,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+
+                                Text(
+                                  _isPhoneMode
+                                      ? (context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                          ? 'رقم الجوال'
+                                          : 'Phone Number')
+                                      : S.of(context).email_label,
                                   style: Theme.of(context).textTheme.labelMedium
                                       ?.copyWith(
                                         color: onSurfaceColor,
@@ -365,7 +602,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 const SizedBox(height: 10),
 
-                                // Email Input Field
+                                // Dynamic Input Field (Phone or Email)
                                 AnimatedContainer(
                                   duration: const Duration(milliseconds: 200),
                                   decoration: BoxDecoration(
@@ -376,15 +613,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         : AppColors.surfaceContainerLow,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color: _emailFocus.hasFocus
+                                      color: _inputFocus.hasFocus
                                           ? primaryColor
                                           : Theme.of(context)
                                                 .colorScheme
                                                 .outline
                                                 .withOpacity(0.3),
-                                      width: _emailFocus.hasFocus ? 1.5 : 1.0,
+                                      width: _inputFocus.hasFocus ? 1.5 : 1.0,
                                     ),
-                                    boxShadow: _emailFocus.hasFocus
+                                    boxShadow: _inputFocus.hasFocus
                                         ? [
                                             BoxShadow(
                                               color: primaryColor.withOpacity(
@@ -397,13 +634,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         : [],
                                   ),
                                   child: TextField(
-                                    controller: _emailController,
-                                    focusNode: _emailFocus,
-                                    keyboardType: TextInputType.emailAddress,
+                                    controller: _identifierController,
+                                    focusNode: _inputFocus,
+                                    inputFormatters: (_isPhoneMode && _selectedCountry.dialCode == '+966')
+                                        ? [SaudiPhoneInputFormatter()]
+                                        : [],
+                                    keyboardType: _isPhoneMode
+                                        ? TextInputType.phone
+                                        : TextInputType.emailAddress,
+                                    textDirection: _isPhoneMode ? TextDirection.ltr : null,
                                     style: Theme.of(context).textTheme.bodyLarge
-                                        ?.copyWith(color: onSurfaceColor),
+                                        ?.copyWith(
+                                          color: onSurfaceColor,
+                                          fontWeight: _isPhoneMode ? FontWeight.bold : FontWeight.normal,
+                                        ),
                                     decoration: InputDecoration(
-                                      hintText: S.of(context).email_hint,
+                                      hintText: _isPhoneMode
+                                          ? (_selectedCountry.dialCode == '+966' ? '05X XXX XXXX' : '5X XXX XXXX')
+                                          : S.of(context).email_hint,
                                       hintStyle: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
@@ -413,16 +661,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                                 .onSurfaceVariant
                                                 .withOpacity(0.5),
                                           ),
-                                      prefixIcon: Icon(
-                                        Icons.mail_outline_rounded,
-                                        color: _emailFocus.hasFocus
-                                            ? primaryColor
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
-                                        size: 22,
-                                      ),
+                                      prefixIcon: _isPhoneMode
+                                          ? CountryDialCodeButton(
+                                              selected: _selectedCountry,
+                                              isArabic: context.read<AppCubit>().state.locale.languageCode == 'ar',
+                                              onChanged: (c) => setState(() {
+                                                _selectedCountry = c;
+                                                _identifierController.clear();
+                                              }),
+                                            )
+                                          : Icon(
+                                              Icons.mail_outline_rounded,
+                                              color: _inputFocus.hasFocus
+                                                  ? primaryColor
+                                                  : Theme.of(
+                                                      context,
+                                                    ).colorScheme.onSurfaceVariant,
+                                              size: 22,
+                                            ),
                                       border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      errorBorder: InputBorder.none,
+                                      disabledBorder: InputBorder.none,
+                                      filled: false,
                                       contentPadding:
                                           const EdgeInsets.symmetric(
                                             horizontal: 16,

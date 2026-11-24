@@ -22,8 +22,14 @@ abstract class CartRemoteDataSource {
     List<int>? packagingIds,
     List<int>? excludedPartIds,
     String? notes,
+    int? sizeId,
+    int? lineId,
   });
-  Future<CartModel> removeFromCart({required int productId});
+  Future<CartModel> removeFromCart({
+    required int productId,
+    int? sizeId,
+    int? lineId,
+  });
   Future<CartModel> clearCart();
 }
 
@@ -85,6 +91,8 @@ class CartRemoteDataSourceImpl with DioErrorHandler implements CartRemoteDataSou
     List<int>? packagingIds,
     List<int>? excludedPartIds,
     String? notes,
+    int? sizeId,
+    int? lineId,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -94,6 +102,8 @@ class CartRemoteDataSourceImpl with DioErrorHandler implements CartRemoteDataSou
         'packaging_ids': ?packagingIds,
         'excluded_part_ids': ?excludedPartIds,
         'notes': ?notes,
+        if (sizeId != null) 'size_id': sizeId,
+        if (lineId != null) 'line_id': lineId,
       };
       final response = await dio.put(ServerStrings.updateCart, data: body);
       return _parseCart(response);
@@ -103,9 +113,20 @@ class CartRemoteDataSourceImpl with DioErrorHandler implements CartRemoteDataSou
   }
 
   @override
-  Future<CartModel> removeFromCart({required int productId}) async {
+  Future<CartModel> removeFromCart({
+    required int productId,
+    int? sizeId,
+    int? lineId,
+  }) async {
     try {
-      final response = await dio.delete(ServerStrings.removeCartItem(productId));
+      final queryParams = <String, dynamic>{
+        if (sizeId != null) 'size_id': sizeId,
+        if (lineId != null) 'line_id': lineId,
+      };
+      final response = await dio.delete(
+        ServerStrings.removeCartItem(productId),
+        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+      );
       return _parseCart(response);
     } on DioException catch (e) {
       throw handleDioError(e);

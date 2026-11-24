@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dhabayih_lmamlaka/core/api/server_strings.dart';
 import 'package:dhabayih_lmamlaka/core/di/injection.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
 import 'package:dhabayih_lmamlaka/core/theme/colors.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/sar_symbol.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/domain/entities/cart.dart';
+import 'package:dhabayih_lmamlaka/features/user/cart/presentation/manager/cart_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/user/address/presentation/manager/address_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/user/address/presentation/manager/address_state.dart';
 import 'package:dhabayih_lmamlaka/features/user/address/domain/entities/address_entity.dart';
@@ -14,8 +18,10 @@ import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/pro
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/profile_state.dart';
 import '../manager/checkout_cubit.dart';
 import '../manager/checkout_state.dart';
+import '../../domain/entities/checkout_summary_entity.dart';
 import '../../domain/entities/payment_method_entity.dart';
 import '../../domain/entities/branch_entity.dart';
+import 'widgets/delivery_calendar_widget.dart';
 import 'package:dhabayih_lmamlaka/core/payment/payment_service.dart';
 import 'package:dhabayih_lmamlaka/core/payment/payment_request.dart';
 import 'package:dhabayih_lmamlaka/core/payment/payment_status.dart';
@@ -32,6 +38,14 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _couponController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  bool _phonePrefilled = false;
+  double _walletBalance = 0.0;
+  bool _showCouponField = false;
+  bool _showNotesField = false;
+  bool _applyingCoupon = false;
+  String? _appliedCouponCode;
+  double _appliedCouponDiscount = 0.0;
   bool _redeemPoints = false;
   bool _isPickup = false;
   AddressEntity? _selectedAddress;
@@ -40,18 +54,53 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _loadingBranches = false;
   List<PaymentMethodEntity> _paymentMethods = [];
   PaymentMethodEntity? _selectedPaymentMethod;
+  CheckoutSummaryEntity? _checkoutSummary;
+  String? _slaughterDate;
+  String? _slaughterTime;
 
   @override
   void initState() {
     super.initState();
+    final initialDate = DeliveryCalendarWidget.hasAnySlotToday
+        ? DeliveryCalendarWidget.riyadhToday
+        : DeliveryCalendarWidget.riyadhToday.add(const Duration(days: 1));
+    _slaughterDate =
+        '${initialDate.year.toString().padLeft(4, '0')}-${initialDate.month.toString().padLeft(2, '0')}-${initialDate.day.toString().padLeft(2, '0')}';
     _loadFulfillmentSettings();
     _loadBranches();
+    _loadWalletAndPhone();
+  }
+
+  Future<void> _loadWalletAndPhone() async {
+    if (!getIt.isRegistered<Dio>()) return;
+    try {
+      final res = await getIt<Dio>().get(ServerStrings.profile);
+      final raw = res.data is Map ? (res.data['data'] ?? res.data) : null;
+      if (raw is Map && mounted) {
+        final rawBal = raw['wallet_balance'] ?? raw['balance'];
+        double parsedBal = 0.0;
+        if (rawBal is num) {
+          parsedBal = rawBal.toDouble();
+        } else if (rawBal != null) {
+          parsedBal = double.tryParse(rawBal.toString()) ?? 0.0;
+        }
+        final phone = (raw['phone'] ?? raw['mobile'] ?? '').toString().trim();
+        setState(() {
+          _walletBalance = parsedBal;
+          if (!_phonePrefilled && phone.isNotEmpty) {
+            _phonePrefilled = true;
+            _phoneController.text = phone;
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _notesController.dispose();
     _couponController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -115,6 +164,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
+    final contactPhone = _phoneController.text.trim();
+    final phoneDigits = contactPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (phoneDigits.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'يرجى إدخال رقم جوال صحيح للتواصل قبل تأكيد الطلب',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    if (!DeliveryCalendarWidget.isScheduleValid(
+      _slaughterDate,
+      _slaughterTime,
+    )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'يرجى اختيار تاريخ وفترة الذبح والتجهيز في موعد مستقبلي صالح (توقيت الرياض)',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     context.read<CheckoutCubit>().checkout(
       deliveryType: _isPickup ? 'pickup' : 'address',
       addressId: _isPickup ? null : _selectedAddress?.id,
@@ -122,8 +200,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       paymentMethodId:
           _selectedPaymentMethod?.id ?? 1, // Dynamic payment method
       notes: _notesController.text.trim(),
-      couponCode: _couponController.text.trim(),
+      couponCode: _appliedCouponCode ?? _couponController.text.trim(),
       redeemPoints: _redeemPoints,
+      slaughterDate: _slaughterDate,
+      slaughterTime: _slaughterTime,
+      contactPhone: contactPhone,
     );
   }
 
@@ -225,13 +306,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       backgroundColor: AppColors.error,
                     ),
                   );
+                } else if (state is CheckoutSummaryLoaded) {
+                  setState(() {
+                    _checkoutSummary = state.summary;
+                  });
                 } else if (state is CheckoutSuccess) {
                   _dismissLoadingDialog(context);
+                  final isFullyPaidOrZero =
+                      state.result.total <= 0.0 ||
+                      state.result.paymentStatus == 'paid';
                   final provider = _selectedPaymentMethod?.provider;
-                  final isOnline = provider != null &&
+                  final isOnline = !isFullyPaidOrZero &&
+                      provider != null &&
                       provider.isNotEmpty &&
                       provider != 'manual' &&
-                      _selectedPaymentMethod?.code != 'cod';
+                      provider != 'wallet' &&
+                      _selectedPaymentMethod?.code != 'cod' &&
+                      _selectedPaymentMethod?.code != 'wallet';
                   if (isOnline) {
                     final paymentRequest = PaymentRequest(
                       orderId: state.result.orderId,
@@ -256,11 +347,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             cubit.verifyPayment(orderId, result.paymentId!);
                           } else if (result.status == AppPaymentStatus.pending) {
                             // User is redirected to external payment gateway (web)
+                          } else if (result.status == AppPaymentStatus.cancelled) {
+                            cubit.cancelOrder(orderId);
                           } else {
+                            if (result.errorMessage != null &&
+                                result.errorMessage!.trim().isNotEmpty &&
+                                currentContext.mounted) {
+                              ScaffoldMessenger.of(currentContext).showSnackBar(
+                                SnackBar(
+                                  content: Text(result.errorMessage!),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            }
                             _showPaymentFailedDialog(currentContext, orderId, cubit);
                           }
                         });
                   } else {
+                    if (getIt.isRegistered<CartCubit>()) {
+                      getIt<CartCubit>().clearCart();
+                    }
                     context.pushReplacement(
                       Routes.orderSuccess,
                       extra: state.result,
@@ -268,29 +374,49 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   }
                 } else if (state is PaymentVerified) {
                   _dismissLoadingDialog(context);
+                  if (getIt.isRegistered<CartCubit>()) {
+                    getIt<CartCubit>().clearCart();
+                  }
                   context.pushReplacement(
                     Routes.orderSuccess,
                     extra: state.result,
                   );
                 } else if (state is PaymentMethodSwitched) {
                   _dismissLoadingDialog(context);
+                  if (getIt.isRegistered<CartCubit>()) {
+                    getIt<CartCubit>().clearCart();
+                  }
                   context.pushReplacement(
                     Routes.orderSuccess,
                     extra: state.result,
                   );
                 } else if (state is OrderCancelled) {
                   _dismissLoadingDialog(context);
+                  try {
+                    context.read<CartCubit>().fetchCart();
+                  } catch (_) {}
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(state.message),
-                      backgroundColor: AppColors.error,
+                      content: Text(
+                        state.message.isNotEmpty
+                            ? state.message
+                            : 'تم إلغاء الطلب بنجاح؛ سلة مشترياتك محفوظة.',
+                      ),
+                      backgroundColor: Colors.orange,
                     ),
                   );
                 } else if (state is CheckoutInitial) {
                   _dismissLoadingDialog(context);
                 } else if (state is PaymentMethodsLoaded) {
                   setState(() {
-                    _paymentMethods = state.methods;
+                    _paymentMethods = state.methods
+                        .where(
+                          (m) =>
+                              m.code.toLowerCase() == 'moyasar' ||
+                              m.code.toLowerCase() == 'cod' ||
+                              m.code.toLowerCase() == 'wallet',
+                        )
+                        .toList();
                     if (_paymentMethods.isNotEmpty) {
                       _selectedPaymentMethod = _paymentMethods.firstWhere(
                         (m) => m.code == 'cod',
@@ -353,73 +479,57 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       );
                     }
 
-                    int lineCount = widget.cart.lines.length;
-                    if (state is CheckoutSummaryLoaded) {
-                      lineCount =
-                          state.summary.cartSummary['line_count'] ?? lineCount;
-                    }
-
                     return ListView(
-                      padding: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                       children: [
-                        // Top Banner for Cart Items
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 16,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.shopping_bag_outlined,
-                                color: AppColors.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'يوجد $lineCount منتجات في سلتك',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
                         // 1. Fulfillment Mode & Location Display
                         _buildFulfillmentCard(context, s, theme, cs),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
 
                         // 2. Shipping Address selection (if delivery) or Branch Selector (if pickup)
                         if (!_isPickup) ...[
-                          _buildAddressSelectionSection(s, theme, cs),
-                          const SizedBox(height: 16),
+                          _buildAddressSelectionSection(context, s, theme, cs),
+                          const SizedBox(height: 14),
                         ] else ...[
                           _buildBranchSelectionSection(s, theme, cs),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                         ],
 
-                        // 3. Delivery Schedule Section
+                        // 2.5 Mandatory Contact Phone Number
+                        _buildContactPhoneSection(context, theme, cs),
+                        const SizedBox(height: 14),
 
-                        // 4. Payment Method Section (Hardcoded COD)
+                        // 3. Slaughter Date & Time Schedule Section
+                        DeliveryCalendarWidget(
+                          onScheduleChanged: (selectedDate, timeSlot) {
+                            final iso =
+                                '${selectedDate.year.toString().padLeft(4, '0')}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
+                            if (_slaughterDate != iso ||
+                                _slaughterTime != timeSlot) {
+                              setState(() {
+                                _slaughterDate = iso;
+                                _slaughterTime = timeSlot;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        // 4. Payment Method Section (Moyasar, Wallet & COD)
                         _buildPaymentMethodSection(s, theme, cs),
-                        const SizedBox(height: 16),
-
-                        // 4. Coupons Section
-                        _buildCouponSection(context, s, theme, cs),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
 
                         // 5. Loyalty Points Section
                         _buildLoyaltyPointsSection(s, theme, cs),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
-                        // 6. Additional Notes
+                        // 6. Compact Collapsible Coupon & Notes Section
+                        _buildCouponSection(context, s, theme, cs),
+                        const SizedBox(height: 10),
+
+                        // 7. Collapsible Additional Notes
                         _buildNotesSection(s, theme, cs),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
 
                         // 7. Order Summary
                         _buildOrderSummaryCard(context, s, theme, cs),
@@ -434,8 +544,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
       );
     } catch (e, stack) {
-      debugPrint("CHECKOUT_SCREEN_CRASH_ERROR: $e");
-      debugPrint(stack.toString());
       rethrow;
     }
   }
@@ -494,7 +602,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '31.95 ر.س',
+                        'توصيل مبرد',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: !_isPickup
@@ -565,7 +673,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _buildAddressSelectionSection(S s, ThemeData theme, ColorScheme cs) {
+  Widget _buildAddressSelectionSection(
+    BuildContext context,
+    S s,
+    ThemeData theme,
+    ColorScheme cs,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -580,8 +693,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             TextButton.icon(
               onPressed: () {
+                final addrCubit = context.read<AddressCubit>();
                 context.push(Routes.addresses).then((_) {
+                  if (!mounted) return;
                   _loadFulfillmentSettings();
+                  addrCubit.loadAddresses();
                 });
               },
               icon: const Icon(
@@ -614,7 +730,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               if (addresses.isEmpty) {
                 return GestureDetector(
                   onTap: () {
-                    context.push(Routes.addresses);
+                    final addrCubit = context.read<AddressCubit>();
+                    context.push(Routes.addresses).then((_) {
+                      if (!mounted) return;
+                      _loadFulfillmentSettings();
+                      addrCubit.loadAddresses();
+                    });
                   },
                   child: Container(
                     width: double.infinity,
@@ -651,13 +772,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 );
               }
 
-              // Auto select default address or first one
-              if (_selectedAddress == null) {
-                final def = addresses.firstWhere(
-                  (a) => a.isDefault,
-                  orElse: () => addresses.first,
-                );
-                _selectedAddress = def;
+              // Auto select default address or first one (or refresh if updated)
+              final defaultAddr = addresses.firstWhere(
+                (a) => a.isDefault,
+                orElse: () => addresses.first,
+              );
+              if (_selectedAddress == null ||
+                  !addresses.any((a) => a.id == _selectedAddress!.id)) {
+                _selectedAddress = defaultAddr;
+              } else {
+                _selectedAddress = defaultAddr;
               }
 
               return Container(
@@ -905,6 +1029,97 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Widget _buildContactPhoneSection(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme cs,
+  ) {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    return BlocListener<ProfileCubit, ProfileState>(
+      listener: (ctx, pState) {
+        if (pState is ProfileLoaded) {
+          if (!_phonePrefilled && pState.profile.phone.trim().isNotEmpty) {
+            _phonePrefilled = true;
+            _phoneController.text = pState.profile.phone.trim();
+          }
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                isAr ? 'رقم الجوال للتواصل' : 'Contact Phone Number',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isAr ? 'مطلوب' : 'Required',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _phoneController,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(
+                Icons.phone_android_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              hintText: '+966 5X XXX XXXX',
+              hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant.withValues(alpha: 0.55),
+              ),
+              filled: true,
+              fillColor: cs.surfaceContainerLowest,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppColors.primary,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPaymentMethodSection(S s, ThemeData theme, ColorScheme cs) {
     if (_paymentMethods.isEmpty) {
       return const SizedBox.shrink();
@@ -932,6 +1147,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               iconColor = Colors.green;
               brandLogoUrl = null;
               break;
+            case 'wallet':
+              iconData = Icons.account_balance_wallet_rounded;
+              iconColor = const Color(0xFFC59A3F);
+              brandLogoUrl = null;
+              break;
             case 'visa':
             case 'mastercard':
             case 'visa_mastercard':
@@ -953,6 +1173,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               iconData = Icons.phone_iphone_rounded;
               iconColor = Colors.black87;
               brandLogoUrl = 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/Apple_Pay_logo.svg/200px-Apple_Pay_logo.svg.png';
+              break;
+            case 'moyasar':
+              iconData = Icons.credit_card_rounded;
+              iconColor = AppColors.primary;
+              brandLogoUrl = null;
               break;
             case 'tamara':
               iconData = Icons.calendar_month_rounded;
@@ -1045,16 +1270,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          method.name,
+                          _getPaymentMethodTitle(method),
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: isSelected ? cs.onSurface : cs.onSurface,
                           ),
                         ),
-                        if (method.description.isNotEmpty) ...[
+                        if (_getPaymentMethodSubtitle(method).isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
-                            method.description,
+                            _getPaymentMethodSubtitle(method),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: cs.onSurfaceVariant,
                             ),
@@ -1092,228 +1317,426 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Future<void> _applyCouponDirectly(BuildContext context, S s) async {
+    final code = _couponController.text.trim();
+    if (code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.coupon_hint),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _applyingCoupon = true);
+    try {
+      final res = await getIt<Dio>().post(
+        ServerStrings.applyCoupon,
+        data: {'code': code},
+      );
+      final raw = res.data is Map ? (res.data['data'] ?? res.data) : {};
+      double disc = 0.0;
+      String resolvedCode = code.toUpperCase();
+      if (raw is Map) {
+        final rawDisc = raw['discount_amount'];
+        if (rawDisc is num) {
+          disc = rawDisc.toDouble();
+        } else if (rawDisc != null) {
+          disc = double.tryParse(rawDisc.toString()) ?? 0.0;
+        }
+        if (raw['coupon'] is Map && raw['coupon']['code'] != null) {
+          resolvedCode = raw['coupon']['code'].toString();
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _appliedCouponCode = resolvedCode;
+        _appliedCouponDiscount = disc;
+        _applyingCoupon = false;
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              disc > 0
+                  ? 'تم تطبيق الكوبون ($resolvedCode) بخصم ${disc.toStringAsFixed(2)} ${s.sar}'
+                  : 'تم تطبيق كود الخصم ($resolvedCode) بنجاح',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } on DioException catch (e) {
+      String msg = 'كود الخصم غير صالح أو منتهي الصلاحية';
+      final data = e.response?.data;
+      if (data is Map && data['message'] != null && data['message'].toString().trim().isNotEmpty) {
+        msg = data['message'].toString();
+      }
+      if (mounted) {
+        setState(() => _applyingCoupon = false);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppColors.error),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _applyingCoupon = false);
+    }
+  }
+
   Widget _buildCouponSection(
     BuildContext context,
     S s,
     ThemeData theme,
     ColorScheme cs,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          s.coupon_code,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+
+    if (_appliedCouponCode != null && _appliedCouponCode!.isNotEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.green.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.green.withValues(alpha: 0.35)),
         ),
-        const SizedBox(height: 8),
-        Row(
+        child: Row(
           children: [
+            const Icon(Icons.local_offer_rounded, color: Colors.green, size: 20),
+            const SizedBox(width: 10),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.01),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: TextField(
-                  controller: _couponController,
-                  decoration: InputDecoration(
-                    hintText: s.coupon_hint,
-                    hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant.withOpacity(0.5),
-                    ),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLowest,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: cs.outlineVariant.withOpacity(0.4),
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: cs.outlineVariant.withOpacity(0.4),
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isAr
+                        ? 'تم تطبيق الكوبون: $_appliedCouponCode'
+                        : 'Coupon applied: $_appliedCouponCode',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green.shade800,
                     ),
                   ),
-                ),
+                  if (_appliedCouponDiscount > 0)
+                    Text(
+                      isAr
+                          ? 'الخصم: -${_appliedCouponDiscount.toStringAsFixed(2)} ${s.sar}'
+                          : 'Discount: -${_appliedCouponDiscount.toStringAsFixed(2)} ${s.sar}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.green.shade700,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(width: 12),
-            ElevatedButton(
+            IconButton(
+              icon: const Icon(Icons.close_rounded, color: Colors.redAccent, size: 20),
+              visualDensity: VisualDensity.compact,
               onPressed: () {
-                final code = _couponController.text.trim();
-                if (code.isNotEmpty) {
-                  context.read<CheckoutCubit>().applyCoupon(code);
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(s.coupon_hint),
-                      backgroundColor: Colors.orange,
-                    ),
-                  );
-                }
+                setState(() {
+                  _appliedCouponCode = null;
+                  _appliedCouponDiscount = 0.0;
+                  _couponController.clear();
+                });
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: cs.primary,
-                foregroundColor: cs.onPrimary,
-                minimumSize: const Size(0, 50),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
-              child: Text(
-                s.apply,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
             ),
           ],
         ),
-      ],
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _showCouponField = !_showCouponField),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(Icons.local_offer_outlined, color: cs.primary, size: 19),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isAr ? 'هل لديك كود خصم؟' : 'Have a promo code?',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _showCouponField
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showCouponField)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _couponController,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        hintText: s.coupon_hint,
+                        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                        ),
+                        filled: true,
+                        fillColor: cs.surface,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: cs.outlineVariant.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: cs.outlineVariant.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton(
+                    onPressed: _applyingCoupon
+                        ? null
+                        : () => _applyCouponDirectly(context, s),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: cs.onPrimary,
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: _applyingCoupon
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            s.apply,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildLoyaltyPointsSection(S s, ThemeData theme, ColorScheme cs) {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        if (state is ProfileLoaded) {
-          final points = state.profile.loyaltyPoints;
-          if (points <= 0) return const SizedBox.shrink();
+        final profilePoints =
+            state is ProfileLoaded ? state.profile.loyaltyPoints : 0;
+        final summaryPoints = _checkoutSummary?.availablePoints ?? 0;
+        final points = summaryPoints > 0 ? summaryPoints : profilePoints;
 
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.01),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        final redemptionRate = (_checkoutSummary?.redemptionRate ?? 4.0) > 0
+            ? (_checkoutSummary?.redemptionRate ?? 4.0)
+            : 4.0;
+        final minRedemption = _checkoutSummary?.minRedemption ?? 500;
+        final isEligible = points >= minRedemption;
+        final monetaryValue = points > 0 ? points / redemptionRate : 0.0;
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: _redeemPoints && isEligible
+                ? AppColors.primary.withValues(alpha: 0.06)
+                : cs.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: _redeemPoints && isEligible
+                  ? AppColors.primary
+                  : cs.outlineVariant.withValues(alpha: 0.5),
+              width: _redeemPoints && isEligible ? 1.5 : 1.0,
             ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.star_rounded,
-                    color: Colors.amber,
-                    size: 24,
-                  ),
+            boxShadow: [
+              BoxShadow(
+                color: _redeemPoints && isEligible
+                    ? AppColors.primary.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                child: const Icon(
+                  Icons.stars_rounded,
+                  color: AppColors.gold,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'استبدال نقاط الولاء (تسوية النقاط لفلوس)',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    if (points > 0) ...[
                       Text(
-                        s.redeem_points,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        'لديك $points نقطة (تعادل ${monetaryValue.toStringAsFixed(2)} ${s.sar} خصم مباشر)',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      if (!isEligible) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'الحد الأدنى للاستبدال هو $minRedemption نقطة',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: cs.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ] else ...[
                       Text(
-                        s.available_points(points),
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                        'رصيدك الحالي: 0 نقطة (الحد الأدنى للاستبدال: $minRedemption نقطة)',
+                        style: theme.textTheme.bodySmall?.copyWith(
                           color: cs.onSurfaceVariant,
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                Switch.adaptive(
-                  value: _redeemPoints,
-                  activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    setState(() {
-                      _redeemPoints = val;
-                    });
-                  },
-                ),
-              ],
-            ),
-          );
-        }
-        return const SizedBox.shrink();
+              ),
+              Switch.adaptive(
+                value: _redeemPoints && isEligible,
+                activeTrackColor: AppColors.primary,
+                onChanged: isEligible
+                    ? (val) {
+                        setState(() {
+                          _redeemPoints = val;
+                        });
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        );
       },
     );
   }
 
   Widget _buildNotesSection(S s, ThemeData theme, ColorScheme cs) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          s.notes_label,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.01),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: TextField(
-            controller: _notesController,
-            maxLines: 3,
-            decoration: InputDecoration(
-              hintText: s.notes_hint,
-              hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant.withOpacity(0.5),
-              ),
-              filled: true,
-              fillColor: cs.surfaceContainerLowest,
-              contentPadding: const EdgeInsets.all(16),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: cs.outlineVariant.withOpacity(0.4),
-                ),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: cs.outlineVariant.withOpacity(0.4),
-                ),
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _showNotesField = !_showNotesField),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(Icons.edit_note_rounded, color: cs.primary, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      s.notes_label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _showNotesField
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      ],
+          if (_showNotesField)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: TextField(
+                controller: _notesController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: s.notes_hint,
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                  ),
+                  filled: true,
+                  fillColor: cs.surface,
+                  contentPadding: const EdgeInsets.all(14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1333,32 +1756,67 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           double.infinity,
         );
         double discount = 0.0;
-        double shipping = _isPickup ? 0.0 : 31.95; // Default fallback
-        double total = widget.cart.total;
 
         if (state is CheckoutSummaryLoaded) {
           subtotal = (state.summary.orderSummary['subtotal'] ?? subtotal)
               .toDouble();
           discount = (state.summary.orderSummary['discount'] ?? discount)
               .toDouble();
-          shipping = _isPickup
-              ? 0.0
-              : (state.summary.orderSummary['shipping_cost'] ?? shipping)
-                    .toDouble();
-          total = subtotal - discount + shipping + tax;
-        } else {
-          total = subtotal - discount + shipping + tax;
+        } else if (_checkoutSummary != null) {
+          subtotal = (_checkoutSummary!.orderSummary['subtotal'] ?? subtotal)
+              .toDouble();
+          discount = (_checkoutSummary!.orderSummary['discount'] ?? discount)
+              .toDouble();
         }
+        if (_appliedCouponDiscount > discount) {
+          discount = _appliedCouponDiscount;
+        }
+
+        // Loyalty redemption calculation
+        int availablePoints = _checkoutSummary?.availablePoints ?? 0;
+        if (availablePoints <= 0) {
+          try {
+            final pState = context.watch<ProfileCubit>().state;
+            if (pState is ProfileLoaded) {
+              availablePoints = pState.profile.loyaltyPoints;
+            }
+          } catch (_) {}
+        }
+        final redemptionRate = (_checkoutSummary?.redemptionRate ?? 10.0) > 0
+            ? (_checkoutSummary?.redemptionRate ?? 10.0)
+            : 10.0;
+        final minRedemption = _checkoutSummary?.minRedemption ?? 100;
+        final maxOrderPayable = (subtotal - discount + tax).clamp(
+          0.0,
+          double.infinity,
+        );
+        double loyaltyDiscount = 0.0;
+        int pointsUsed = 0;
+        if (_redeemPoints && availablePoints >= minRedemption && maxOrderPayable > 0) {
+          final maxSarFromPoints = availablePoints / redemptionRate;
+          loyaltyDiscount = maxSarFromPoints > maxOrderPayable
+              ? maxOrderPayable
+              : maxSarFromPoints;
+          pointsUsed = (loyaltyDiscount * redemptionRate).round().clamp(
+            0,
+            availablePoints,
+          );
+        }
+
+        final double total = (subtotal - discount - loyaltyDiscount + tax).clamp(
+          0.0,
+          double.infinity,
+        );
 
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: cs.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -1374,35 +1832,46 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              _buildSummaryRow(
+              _buildSummaryPriceRow(
                 s.subtotal,
-                '${subtotal.toStringAsFixed(2)} ${s.sar}',
+                subtotal.toStringAsFixed(2),
                 theme,
                 cs,
               ),
-              if (!_isPickup) ...[
+              if (_slaughterDate != null && _slaughterTime != null) ...[
                 const SizedBox(height: 8),
                 _buildSummaryRow(
-                  'رسوم التوصيل',
-                  '${shipping.toStringAsFixed(2)} ${s.sar}',
+                  'موعد الذبح والتجهيز',
+                  '$_slaughterDate • $_slaughterTime',
                   theme,
                   cs,
                 ),
               ],
               if (discount > 0) ...[
                 const SizedBox(height: 8),
-                _buildSummaryRow(
+                _buildSummaryPriceRow(
                   'الخصم',
-                  '-${discount.toStringAsFixed(2)} ${s.sar}',
+                  '-${discount.toStringAsFixed(2)}',
                   theme,
                   cs,
+                  valueColor: cs.error,
+                ),
+              ],
+              if (loyaltyDiscount > 0) ...[
+                const SizedBox(height: 8),
+                _buildSummaryPriceRow(
+                  'خصم نقاط الولاء ($pointsUsed نقطة)',
+                  '-${loyaltyDiscount.toStringAsFixed(2)}',
+                  theme,
+                  cs,
+                  valueColor: cs.error,
                 ),
               ],
               if (tax > 0) ...[
                 const SizedBox(height: 8),
-                _buildSummaryRow(
+                _buildSummaryPriceRow(
                   s.tax,
-                  '${tax.toStringAsFixed(2)} ${s.sar}',
+                  tax.toStringAsFixed(2),
                   theme,
                   cs,
                 ),
@@ -1418,12 +1887,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       color: cs.onSurface,
                     ),
                   ),
-                  Text(
-                    '${total.toStringAsFixed(2)} ${s.sar}',
+                  SarPriceText(
+                    amountText: total.toStringAsFixed(2),
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: cs.primary,
                     ),
+                    symbolColor: cs.primary,
+                    symbolSize: 18,
                   ),
                 ],
               ),
@@ -1431,6 +1902,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSummaryPriceRow(
+    String label,
+    String amount,
+    ThemeData theme,
+    ColorScheme cs, {
+    Color? valueColor,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant,
+          ),
+        ),
+        SarPriceText(
+          amountText: amount,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: valueColor ?? cs.onSurface,
+          ),
+          symbolColor: valueColor ?? cs.onSurface,
+          symbolSize: 13,
+        ),
+      ],
     );
   }
 
@@ -1461,33 +1961,113 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Widget _buildOrderActionBar(S s, ThemeData theme, ColorScheme cs) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
         color: cs.surface,
         border: Border(
-          top: BorderSide(color: cs.outlineVariant.withOpacity(0.3)),
+          top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.3)),
         ),
       ),
-      child: Builder(
-        builder: (context) {
-          return ElevatedButton(
-            onPressed: () => _confirmAndPlaceOrder(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: cs.primary,
-              foregroundColor: cs.onPrimary,
-              minimumSize: const Size.fromHeight(54),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GestureDetector(
+              onTap: () => context.push(Routes.privacyPolicy),
+              child: Text.rich(
+                TextSpan(
+                  text: 'بالضغط على تأكيد الطلب، فإنك توافق على ',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: cs.onSurface.withValues(alpha: 0.65),
+                  ),
+                  children: [
+                    TextSpan(
+                      text: 'الشروط والأحكام وسياسة الخصوصية',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
               ),
-              elevation: 0,
             ),
-            child: Text(
-              s.confirm_order,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          );
-        },
+          ),
+          Builder(
+            builder: (context) {
+              return ElevatedButton(
+                onPressed: () => _confirmAndPlaceOrder(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cs.primary,
+                  foregroundColor: cs.onPrimary,
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                ),
+                child: Text(
+                  s.confirm_order,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: cs.onPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
+  }
+
+  String _getPaymentMethodTitle(PaymentMethodEntity method) {
+    switch (method.code.toLowerCase()) {
+      case 'cod':
+        return 'الدفع عند الاستلام (كاش)';
+      case 'wallet':
+        return 'الدفع من رصيد المحفظة';
+      case 'moyasar':
+        return 'الدفع الإلكتروني (ميسر) - مدى، فيزا، Apple Pay';
+      case 'mada':
+        return 'بطاقة مدى (Mada)';
+      case 'apple_pay':
+        return 'Apple Pay';
+      case 'stc_pay':
+        return 'STC Pay';
+      case 'card':
+      case 'visa':
+      case 'mastercard':
+        return 'بطاقة ائتمانية (Visa / Mastercard)';
+      default:
+        if (method.name.trim().toLowerCase() == 'cash on delivery') {
+          return 'الدفع عند الاستلام (كاش)';
+        }
+        return method.name;
+    }
+  }
+
+  String _getPaymentMethodSubtitle(PaymentMethodEntity method) {
+    if (method.code.toLowerCase() == 'wallet') {
+      return 'الرصيد المتاح حالياً: ${_walletBalance.toStringAsFixed(2)} ر.س';
+    }
+    if (method.description.isNotEmpty &&
+        method.description.trim() != method.name.trim()) {
+      return method.description;
+    }
+    switch (method.code.toLowerCase()) {
+      case 'cod':
+        return 'الدفع نقداً أو عبر جهاز الشبكة عند وصول المندوب';
+      case 'moyasar':
+        return 'دفع فوري آمن ومباشر عبر بوابة ميسر المعتمدة';
+      default:
+        return '';
+    }
   }
 }

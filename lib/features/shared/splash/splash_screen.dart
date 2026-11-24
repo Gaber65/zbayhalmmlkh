@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:dhabayih_lmamlaka/features/shared/auth/domain/entities/user_type.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dhabayih_lmamlaka/core/app_cubit/app_cubit.dart';
@@ -172,12 +171,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (hasSeenOnboarding) {
       if (authState is AuthAuthenticated) {
-        final userType = authState.user.userType;
-        if (userType == UserType.admin) {
-          context.go(Routes.adminDashboard);
-        } else {
-          context.go(Routes.home);
-        }
+        context.go(Routes.home);
       } else {
         context.go(Routes.login);
       }
@@ -390,7 +384,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Image.asset(
-                        'assets/images/app_logo.png',
+                        'assets/images/app_logo.webp',
                         fit: BoxFit.contain,
                       ),
                     ),

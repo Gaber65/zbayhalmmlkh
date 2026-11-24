@@ -6,7 +6,7 @@ import '../models/user_model.dart';
 
 abstract class AuthRemoteDataSource {
   Future<void> login(String email);
-  Future<void> register(String email);
+  Future<void> register(String email, {String? name});
   Future<UserModel> verifyLoginOtp(String email, String otp);
   Future<UserModel> verifyRegisterOtp(String email, String otp);
   Future<void> registerDevice({
@@ -25,16 +25,29 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
   @override
   Future<void> login(String email) async {
     try {
-      await dio.post(ServerStrings.login, data: {'email': email});
+      final isPhone = !email.contains('@');
+      await dio.post(ServerStrings.login, data: {
+        'email': email,
+        'phone': email,
+        'identifier': email,
+        'channel': isPhone ? 'sms' : 'email',
+      });
     } on DioException catch (e) {
       throw handleDioError(e);
     }
   }
 
   @override
-  Future<void> register(String email) async {
+  Future<void> register(String email, {String? name}) async {
     try {
-      await dio.post(ServerStrings.register, data: {'email': email});
+      final isPhone = !email.contains('@');
+      await dio.post(ServerStrings.register, data: {
+        'email': email,
+        'phone': email,
+        'identifier': email,
+        'channel': isPhone ? 'sms' : 'email',
+        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      });
     } on DioException catch (e) {
       throw handleDioError(e);
     }
@@ -45,7 +58,13 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
     try {
       final response = await dio.post(
         '/api/v1/auth/login/verify',
-        data: {'email': email, 'otp': otp},
+        data: {
+          'email': email,
+          'phone': email,
+          'identifier': email,
+          'otp': otp,
+          'code': otp,
+        },
       );
       return UserModel.fromJson(response.data['data'] ?? response.data);
     } on DioException catch (e) {
@@ -58,7 +77,13 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
     try {
       final response = await dio.post(
         '/api/v1/auth/register/verify',
-        data: {'email': email, 'otp': otp},
+        data: {
+          'email': email,
+          'phone': email,
+          'identifier': email,
+          'otp': otp,
+          'code': otp,
+        },
       );
       return UserModel.fromJson(response.data['data'] ?? response.data);
     } on DioException catch (e) {
@@ -81,8 +106,6 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
           'device_type': deviceType,
         },
       );
-    } catch (e) {
-      print('Failed to register device FCM token: $e');
-    }
+    } catch (_) {}
   }
 }

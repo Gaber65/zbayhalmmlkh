@@ -63,6 +63,8 @@ class FakeCartRepository implements CartRepository {
   Future<Either<Failure, CartEntity>> updateCartItem({
     required int productId,
     required double quantity,
+    int? lineId,
+    int? sizeId,
     int? cuttingOptionId,
     List<int>? packagingIds,
     List<int>? excludedPartIds,
@@ -73,7 +75,11 @@ class FakeCartRepository implements CartRepository {
   }
 
   @override
-  Future<Either<Failure, CartEntity>> removeFromCart({required int productId}) async {
+  Future<Either<Failure, CartEntity>> removeFromCart({
+    required int productId,
+    int? lineId,
+    int? sizeId,
+  }) async {
     if (shouldFail) return Left(mockFailure('فشل في حذف العنصر'));
     currentCart = const CartEntity(
       id: 1,

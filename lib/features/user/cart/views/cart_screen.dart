@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/widgets/skeleton_loading.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dhabayih_lmamlaka/core/di/injection.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
@@ -31,6 +32,10 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     _loadFulfillment();
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthAuthenticated) {
+      getIt<CartCubit>().fetchCart();
+    }
   }
 
   Future<void> _loadFulfillment() async {
@@ -50,8 +55,8 @@ class _CartScreenState extends State<CartScreen> {
       builder: (context, authState) {
         final bool isGuest = authState is! AuthAuthenticated;
 
-        return BlocProvider(
-          create: (_) => getIt<CartCubit>()..fetchCart(),
+        return BlocProvider.value(
+          value: getIt<CartCubit>(),
           child: Scaffold(
             backgroundColor: Theme.of(context).colorScheme.surface,
             appBar: AppBar(
@@ -80,9 +85,17 @@ class _CartScreenState extends State<CartScreen> {
             body: isGuest
                 ? const GuestPromptWidget()
                 : BlocBuilder<CartCubit, CartState>(
+                    buildWhen: (previous, current) {
+                      // Prevent rebuilding the full cart screen during minor action states
+                      return current is! CartItemAdding;
+                    },
                     builder: (context, state) {
                       if (state is CartLoading || state is CartInitial) {
-                        return const Center(child: CircularProgressIndicator());
+                        return ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: 4,
+                          itemBuilder: (context, index) => const ProductCardSkeleton(isHorizontal: true),
+                        );
                       } else if (state is CartError) {
                         return _buildErrorView(context, state.message);
                       } else if (state is CartLoaded) {

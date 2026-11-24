@@ -47,9 +47,9 @@ class AuthCubit extends Cubit<AuthState> {
     );
   }
 
-  Future<void> register(String email) async {
+  Future<void> register(String email, {String? name}) async {
     emit(AuthLoading());
-    final result = await _registerUseCase(email);
+    final result = await _registerUseCase(email, name: name);
     result.fold(
       (failure) => emit(AuthError(failure.error.message)),
       (_) {

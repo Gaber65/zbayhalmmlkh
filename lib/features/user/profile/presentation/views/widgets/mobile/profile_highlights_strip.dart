@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:dhabayih_lmamlaka/core/widgets/story_video_thumbnail.dart';
 import 'package:dhabayih_lmamlaka/features/user/home/domain/entities/home_data.dart';
+import 'package:dhabayih_lmamlaka/features/user/home/presentation/views/widgets/kingdom/kingdom_sheets.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/domain/entities/profile.dart';
-import 'package:dhabayih_lmamlaka/features/user/home/presentation/views/widgets/jabin_highlight_widget.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/highlight_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/presentation/manager/highlight_state.dart';
 import '../../highlight_editor_screen.dart';
@@ -15,63 +16,99 @@ class ProfileHighlightsStrip extends StatelessWidget {
   const ProfileHighlightsStrip({super.key, required this.profile});
 
   void _pickMedia(BuildContext context, HighlightCubit cubit) {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.image),
-              title: const Text('Image'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final picker = ImagePicker();
-                final image = await picker.pickImage(
-                  source: ImageSource.gallery,
-                );
-                if (image != null && context.mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BlocProvider.value(
-                        value: cubit,
-                        child: HighlightEditorScreen(
-                          filePath: image.path,
-                          mediaType: 'image',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.image_rounded, color: Colors.blue),
+                ),
+                title: Text(
+                  isAr ? 'اختيار صورة من المعرض' : 'Select Image from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final picker = ImagePicker();
+                  final image = await picker.pickImage(
+                    source: ImageSource.gallery,
+                  );
+                  if (image != null && context.mounted) {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => BlocProvider.value(
+                          value: cubit,
+                          child: HighlightEditorScreen(
+                            filePath: image.path,
+                            mediaType: 'image',
+                          ),
                         ),
                       ),
-                    ),
+                    );
+                  }
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.purple.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.videocam_rounded, color: Colors.purple),
+                ),
+                title: Text(
+                  isAr ? 'اختيار فيديو من المعرض' : 'Select Video from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final picker = ImagePicker();
+                  final video = await picker.pickVideo(
+                    source: ImageSource.gallery,
                   );
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam),
-              title: const Text('Video'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final picker = ImagePicker();
-                final video = await picker.pickVideo(
-                  source: ImageSource.gallery,
-                );
-                if (video != null && context.mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BlocProvider.value(
-                        value: cubit,
-                        child: HighlightEditorScreen(
-                          filePath: video.path,
-                          mediaType: 'video',
+                  if (video != null && context.mounted) {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => BlocProvider.value(
+                          value: cubit,
+                          child: HighlightEditorScreen(
+                            filePath: video.path,
+                            mediaType: 'video',
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }
-              },
-            ),
-          ],
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -82,6 +119,7 @@ class ProfileHighlightsStrip extends StatelessWidget {
     List<HighlightEntity> highlights,
     int initialIndex,
   ) {
+    final cubit = context.read<HighlightCubit>();
     final highlightGroup = JabinHighlightEntity(
       user: HighlightUser(
         id: profile.id,
@@ -92,32 +130,12 @@ class ProfileHighlightsStrip extends StatelessWidget {
       highlights: highlights,
     );
 
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        barrierDismissible: true,
-        pageBuilder: (context, _, __) {
-          return FullStoryViewerModal(
-            highlightsGroup: [highlightGroup],
-            initialGroupIndex: 0,
-            onUserStoryViewed: (_) {},
-          );
-        },
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            ),
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.92, end: 1.0).animate(
-                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-              ),
-              child: child,
-            ),
-          );
-        },
-      ),
+    showKingdomStorySheet(
+      context,
+      groups: [highlightGroup],
+      initialGroupIndex: 0,
+      currentUserId: profile.id,
+      onStoryDeleted: () => cubit.fetchMyHighlights(profile.id),
     );
   }
 
@@ -139,6 +157,7 @@ class ProfileHighlightsStrip extends StatelessWidget {
         }
       },
       builder: (context, state) {
+        final isAr = Localizations.localeOf(context).languageCode == 'ar';
         List<HighlightEntity> highlights = [];
         bool isUploading = state is HighlightUploading;
 
@@ -197,7 +216,7 @@ class ProfileHighlightsStrip extends StatelessWidget {
                           SizedBox(
                             width: 65,
                             child: Text(
-                              'New',
+                              isAr ? 'جديد' : 'New',
                               style: theme.textTheme.labelMedium?.copyWith(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
@@ -232,36 +251,69 @@ class ProfileHighlightsStrip extends StatelessWidget {
                                   width: 1.5,
                                 ),
                               ),
-                              child: CircleAvatar(
-                                radius: 30,
-                                backgroundColor:
-                                    colorScheme.surfaceContainerHighest,
-                                child: ClipOval(
-                                  child: CachedNetworkImage(
-                                    imageUrl: highlights
-                                        .last
-                                        .mediaUrl, // Show latest media as cover
+                              child: Builder(
+                                builder: (context) {
+                                  final latest = highlights.last;
+                                  final url = latest.mediaUrl.trim();
+                                  final isVideo = latest.mediaType
+                                          .toLowerCase() ==
+                                      'video' ||
+                                      url.toLowerCase().endsWith('.mp4') ||
+                                      url.toLowerCase().endsWith('.mov') ||
+                                      url.toLowerCase().endsWith('.webm');
+
+                                  return SizedBox(
                                     width: 60,
                                     height: 60,
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
-                                      color:
-                                          colorScheme.surfaceContainerHighest,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        ClipOval(
+                                          child: isVideo && url.isNotEmpty
+                                              ? StoryVideoThumbnail(
+                                                  key: ValueKey(
+                                                    'prof_vid_${latest.id}_$url',
+                                                  ),
+                                                  url: url,
+                                                  width: 60,
+                                                  height: 60,
+                                                )
+                                              : CachedNetworkImage(
+                                                  imageUrl: url,
+                                                  width: 60,
+                                                  height: 60,
+                                                  fit: BoxFit.cover,
+                                                  placeholder: (context, url) =>
+                                                      Container(
+                                                    color: colorScheme
+                                                        .surfaceContainerHighest,
+                                                  ),
+                                                  errorWidget:
+                                                      (context, url, error) =>
+                                                          Container(
+                                                    color: colorScheme
+                                                        .surfaceContainerHighest,
+                                                    alignment: Alignment.center,
+                                                    child: Icon(
+                                                      Icons.image_outlined,
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                      size: 22,
+                                                    ),
+                                                  ),
+                                                ),
+                                        ),
+                                      ],
                                     ),
-                                    errorWidget: (context, url, error) => Icon(
-                                      Icons.broken_image_rounded,
-                                      color: colorScheme.onSurfaceVariant,
-                                      size: 24,
-                                    ),
-                                  ),
-                                ),
+                                  );
+                                },
                               ),
                             ),
                             const SizedBox(height: 6),
                             SizedBox(
                               width: 65,
                               child: Text(
-                                'Highlights',
+                                isAr ? 'القصص' : 'Highlights',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w400,

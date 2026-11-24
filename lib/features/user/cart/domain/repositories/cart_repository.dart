@@ -20,7 +20,13 @@ abstract class CartRepository {
     List<int>? packagingIds,
     List<int>? excludedPartIds,
     String? notes,
+    int? sizeId,
+    int? lineId,
   });
-  Future<Either<Failure, CartEntity>> removeFromCart({required int productId});
+  Future<Either<Failure, CartEntity>> removeFromCart({
+    required int productId,
+    int? sizeId,
+    int? lineId,
+  });
   Future<Either<Failure, CartEntity>> clearCart();
 }

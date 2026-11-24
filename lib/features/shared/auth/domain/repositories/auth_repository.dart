@@ -4,7 +4,7 @@ import '../entities/user.dart';
 
 abstract class AuthRepository {
   Future<Either<Failure, void>> login(String email);
-  Future<Either<Failure, void>> register(String email);
+  Future<Either<Failure, void>> register(String email, {String? name});
   Future<Either<Failure, User>> verifyLoginOtp(String email, String otp);
   Future<Either<Failure, User>> verifyRegisterOtp(String email, String otp);
   Future<Either<Failure, void>> logout();

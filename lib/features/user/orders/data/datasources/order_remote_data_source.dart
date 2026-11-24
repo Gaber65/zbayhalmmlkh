@@ -18,6 +18,9 @@ abstract class OrderRemoteDataSource {
     String? notes,
     String? couponCode,
     bool? redeemPoints,
+    String? slaughterDate,
+    String? slaughterTime,
+    String? contactPhone,
   });
 
   Future<List<OrderListItemModel>> getOrders({
@@ -79,6 +82,9 @@ class OrderRemoteDataSourceImpl with DioErrorHandler implements OrderRemoteDataS
     String? notes,
     String? couponCode,
     bool? redeemPoints,
+    String? slaughterDate,
+    String? slaughterTime,
+    String? contactPhone,
   }) async {
     try {
       final body = {
@@ -88,7 +94,12 @@ class OrderRemoteDataSourceImpl with DioErrorHandler implements OrderRemoteDataS
         'branch_id': ?branchId,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
         if (couponCode != null && couponCode.isNotEmpty) 'coupon_code': couponCode,
+        if (contactPhone != null && contactPhone.isNotEmpty) 'contact_phone': contactPhone,
         'redeem_points': ?redeemPoints,
+        if (slaughterDate != null && slaughterDate.isNotEmpty)
+          'slaughter_date': slaughterDate,
+        if (slaughterTime != null && slaughterTime.isNotEmpty)
+          'slaughter_time': slaughterTime,
       };
 
       final response = await dio.post(ServerStrings.checkout, data: body);
