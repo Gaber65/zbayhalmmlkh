@@ -3,6 +3,7 @@ import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
 import 'package:dhabayih_lmamlaka/features/shared/auth/presentation/manager/auth_cubit.dart';
 import 'package:dhabayih_lmamlaka/features/shared/auth/presentation/manager/auth_state.dart';
 import 'package:dhabayih_lmamlaka/features/user/cart/presentation/manager/cart_cubit.dart';
+import 'package:dhabayih_lmamlaka/features/user/cart/presentation/manager/cart_state.dart';
 import 'package:dhabayih_lmamlaka/features/user/catalog/domain/entities/category.dart';
 import 'package:dhabayih_lmamlaka/features/user/catalog/domain/entities/product.dart';
 import 'package:dhabayih_lmamlaka/features/user/catalog/presentation/manager/catalog_cubit.dart';
@@ -147,7 +148,7 @@ class _ProductsByCategoryMobileViewState
     _performAddToCart(context, product: product, quantity: 1);
   }
 
-  void _performAddToCart(
+  Future<void> _performAddToCart(
     BuildContext context, {
     required Product product,
     required double quantity,
@@ -155,7 +156,7 @@ class _ProductsByCategoryMobileViewState
     int? cuttingOptionId,
     List<int>? packagingIds,
     List<int>? excludedPartIds,
-  }) {
+  }) async {
     bool isAuthenticated = false;
     try {
       isAuthenticated = context.read<AuthCubit>().state is AuthAuthenticated;
@@ -176,7 +177,7 @@ class _ProductsByCategoryMobileViewState
 
     final cartCubit = _resolveCartCubit(context);
     if (cartCubit != null) {
-      cartCubit.addToCart(
+      await cartCubit.addToCart(
         productId: product.id,
         quantity: quantity,
         sizeId: sizeId,
@@ -184,11 +185,25 @@ class _ProductsByCategoryMobileViewState
         packagingIds: packagingIds,
         excludedPartIds: excludedPartIds,
       );
+      if (!context.mounted) return;
+      final cartState = cartCubit.state;
+      if (cartState is CartItemAddError) {
+        _showKingdomToast(context, cartState.message);
+        return;
+      }
+      if (cartState is CartItemAdded) {
+        final totalStr = cartState.cart.total.toStringAsFixed(0);
+        _showKingdomToast(
+          context,
+          kTr(
+            context,
+            'تمت الإضافة إلى سلتك • الإجمالي: $totalStr ر.س',
+            'Added to cart • Total: $totalStr SAR',
+          ),
+        );
+        return;
+      }
     }
-    _showKingdomToast(
-      context,
-      kTr(context, 'تمت الإضافة إلى سلتك', 'Added to your cart'),
-    );
   }
 
   bool _matchesSubcategory(Product p, String subcategory) {

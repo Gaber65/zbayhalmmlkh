@@ -12,6 +12,7 @@ import 'package:dhabayih_lmamlaka/core/widgets/responsive_layout.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../manager/auth_cubit.dart';
 import '../manager/auth_state.dart';
+import '../widgets/country_code_picker.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -22,6 +23,8 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   bool _isPhoneMode = true;
+  CountryDialCode _selectedCountry = CountryDialCode.supported.first;
+  final _nameController = TextEditingController();
   final _identifierController = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
 
@@ -35,14 +38,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _identifierController.dispose();
     _inputFocus.dispose();
     super.dispose();
   }
 
   void _handleRegister() {
+    final fullName = _nameController.text.trim();
     final input = _identifierController.text.trim();
     final isArabic = context.read<AppCubit>().state.locale.languageCode == 'ar';
+
+    if (fullName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     if (input.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -60,14 +77,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     String finalIdentifier;
     if (_isPhoneMode) {
-      final normalized = Validators.normalizeSaudiPhone(input);
-      if (normalized == null || !Validators.isValidSaudiPhone(normalized)) {
+      final normalized = _selectedCountry.formatE164(input);
+      if (normalized == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               isArabic
-                  ? 'يرجى إدخال رقم جوال سعودي صحيح (مثال: 05XXXXXXXX)'
-                  : 'Please enter a valid Saudi mobile number (e.g. 05XXXXXXXX)',
+                  ? 'يرجى إدخال رقم جوال صحيح (${_selectedCountry.dialCode})'
+                  : 'Please enter a valid mobile number (${_selectedCountry.dialCode})',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -92,7 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       finalIdentifier = input;
     }
 
-    context.read<AuthCubit>().register(finalIdentifier);
+    context.read<AuthCubit>().register(finalIdentifier, name: fullName);
   }
 
   @override
@@ -528,7 +545,48 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 18),
+
+                                // Customer Full Name Field
+                                Text(
+                                  context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                      ? 'الاسم الكامل'
+                                      : 'Full Name',
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                        color: onSurfaceColor,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Theme.of(context).colorScheme.surface.withValues(alpha: 0.6)
+                                        : AppColors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: TextField(
+                                    controller: _nameController,
+                                    keyboardType: TextInputType.name,
+                                    textCapitalization: TextCapitalization.words,
+                                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: onSurfaceColor),
+                                    decoration: InputDecoration(
+                                      hintText: context.read<AppCubit>().state.locale.languageCode == 'ar'
+                                          ? 'أدخل اسمك الكامل'
+                                          : 'Enter your full name',
+                                      prefixIcon: Icon(
+                                        Icons.person_outline_rounded,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                      border: InputBorder.none,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
 
                                 Text(
                                   _isPhoneMode
@@ -578,7 +636,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   child: TextField(
                                     controller: _identifierController,
                                     focusNode: _inputFocus,
-                                    inputFormatters: _isPhoneMode ? [SaudiPhoneInputFormatter()] : [],
+                                    inputFormatters: (_isPhoneMode && _selectedCountry.dialCode == '+966')
+                                        ? [SaudiPhoneInputFormatter()]
+                                        : [],
                                     keyboardType: _isPhoneMode
                                         ? TextInputType.phone
                                         : TextInputType.emailAddress,
@@ -590,7 +650,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         ),
                                     decoration: InputDecoration(
                                       hintText: _isPhoneMode
-                                          ? '05X XXX XXXX'
+                                          ? (_selectedCountry.dialCode == '+966' ? '05X XXX XXXX' : '5X XXX XXXX')
                                           : S.of(context).email_hint,
                                       hintStyle: Theme.of(context)
                                           .textTheme
@@ -602,32 +662,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                                 .withOpacity(0.5),
                                           ),
                                       prefixIcon: _isPhoneMode
-                                          ? Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Text('🇸🇦', style: TextStyle(fontSize: 18)),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    '+966',
-                                                    style: TextStyle(
-                                                      fontWeight: FontWeight.bold,
-                                                      color: onSurfaceColor,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Container(
-                                                    width: 1,
-                                                    height: 20,
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .outline
-                                                        .withOpacity(0.3),
-                                                  ),
-                                                ],
-                                              ),
+                                          ? CountryDialCodeButton(
+                                              selected: _selectedCountry,
+                                              isArabic: context.read<AppCubit>().state.locale.languageCode == 'ar',
+                                              onChanged: (c) => setState(() {
+                                                _selectedCountry = c;
+                                                _identifierController.clear();
+                                              }),
                                             )
                                           : Icon(
                                               Icons.mail_outline_rounded,

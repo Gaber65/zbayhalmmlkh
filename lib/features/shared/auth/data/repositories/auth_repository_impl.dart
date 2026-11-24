@@ -60,9 +60,9 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> register(String email) async {
+  Future<Either<Failure, void>> register(String email, {String? name}) async {
     try {
-      await remoteDataSource.register(email);
+      await remoteDataSource.register(email, name: name);
       return const Right(null);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.errorMessageModel));

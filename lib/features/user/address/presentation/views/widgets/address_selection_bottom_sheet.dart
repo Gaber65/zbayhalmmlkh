@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:dhabayih_lmamlaka/core/routes/routes.dart';
 import 'package:dhabayih_lmamlaka/core/di/injection.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
@@ -656,6 +657,29 @@ class _AddressSelectionBottomSheetState
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Google Maps',
+                      child: InkWell(
+                        onTap: () => _openBranchInGoogleMaps(branch),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4285F4).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF4285F4).withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            color: Color(0xFFEA4335),
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -664,6 +688,19 @@ class _AddressSelectionBottomSheetState
         ),
       ],
     );
+  }
+
+  Future<void> _openBranchInGoogleMaps(BranchEntity branch) async {
+    final String query = (branch.latitude != null &&
+            branch.longitude != null &&
+            branch.latitude != 0 &&
+            branch.longitude != 0)
+        ? '${branch.latitude},${branch.longitude}'
+        : Uri.encodeComponent('${branch.name} ${branch.address} ${branch.city}');
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   // ── Helpers & Handlers ─────────────────────────────────────────────────────

@@ -19,8 +19,8 @@ class RegisterUseCase {
   final AuthRepository repository;
   RegisterUseCase(this.repository);
 
-  Future<Either<Failure, void>> call(String email) {
-    return repository.register(email);
+  Future<Either<Failure, void>> call(String email, {String? name}) {
+    return repository.register(email, name: name);
   }
 }
 

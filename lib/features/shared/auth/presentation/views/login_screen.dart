@@ -12,7 +12,7 @@ import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../../../../../core/theme/colors.dart';
 import '../manager/auth_cubit.dart';
 import '../manager/auth_state.dart';
-import '../../domain/entities/user_type.dart';
+import '../widgets/country_code_picker.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,6 +23,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _isPhoneMode = true;
+  CountryDialCode _selectedCountry = CountryDialCode.supported.first;
   final _identifierController = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
 
@@ -61,14 +62,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
     String finalIdentifier;
     if (_isPhoneMode) {
-      final normalized = Validators.normalizeSaudiPhone(input);
-      if (normalized == null || !Validators.isValidSaudiPhone(normalized)) {
+      final normalized = _selectedCountry.formatE164(input);
+      if (normalized == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               isArabic
-                  ? 'يرجى إدخال رقم جوال سعودي صحيح (مثال: 05XXXXXXXX)'
-                  : 'Please enter a valid Saudi mobile number (e.g. 05XXXXXXXX)',
+                  ? 'يرجى إدخال رقم جوال صحيح (${_selectedCountry.dialCode})'
+                  : 'Please enter a valid mobile number (${_selectedCountry.dialCode})',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -116,11 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
             extra: {'email': state.email, 'isLogin': state.isLogin},
           );
         } else if (state is AuthAuthenticated) {
-          if (state.user.userType == UserType.admin) {
-            context.go(Routes.adminDashboard);
-          } else {
-            context.go(Routes.home);
-          }
+          context.go(Routes.home);
         }
       },
       child: Scaffold(
@@ -575,7 +572,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   child: TextField(
                                     controller: _identifierController,
                                     focusNode: _inputFocus,
-                                    inputFormatters: _isPhoneMode ? [SaudiPhoneInputFormatter()] : [],
+                                    inputFormatters: (_isPhoneMode && _selectedCountry.dialCode == '+966')
+                                        ? [SaudiPhoneInputFormatter()]
+                                        : [],
                                     keyboardType: _isPhoneMode
                                         ? TextInputType.phone
                                         : TextInputType.emailAddress,
@@ -587,7 +586,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                     decoration: InputDecoration(
                                       hintText: _isPhoneMode
-                                          ? '05X XXX XXXX'
+                                          ? (_selectedCountry.dialCode == '+966' ? '05X XXX XXXX' : '5X XXX XXXX')
                                           : S.of(context).email_hint,
                                       hintStyle: Theme.of(context)
                                           .textTheme
@@ -599,32 +598,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 .withOpacity(0.5),
                                           ),
                                       prefixIcon: _isPhoneMode
-                                          ? Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Text('🇸🇦', style: TextStyle(fontSize: 18)),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    '+966',
-                                                    style: TextStyle(
-                                                      fontWeight: FontWeight.bold,
-                                                      color: onSurfaceColor,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Container(
-                                                    width: 1,
-                                                    height: 20,
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .outline
-                                                        .withOpacity(0.3),
-                                                  ),
-                                                ],
-                                              ),
+                                          ? CountryDialCodeButton(
+                                              selected: _selectedCountry,
+                                              isArabic: context.read<AppCubit>().state.locale.languageCode == 'ar',
+                                              onChanged: (c) => setState(() {
+                                                _selectedCountry = c;
+                                                _identifierController.clear();
+                                              }),
                                             )
                                           : Icon(
                                               Icons.mail_outline_rounded,

@@ -260,8 +260,12 @@ class AuthInterceptor extends Interceptor {
         _refreshCompleter = null;
         completer?.complete(null);
 
-        // When refresh fails (server rejected refresh token, 401/403 or invalid response)
-        await _handleSessionExpired();
+        // Only log out when server explicitly rejects the refresh token (401/403).
+        // Never wipe user session on transient 5xx server errors or network drops!
+        final statusCode = e is DioException ? e.response?.statusCode : null;
+        if (statusCode == 401 || statusCode == 403) {
+          await _handleSessionExpired();
+        }
       }
     }
     super.onError(err, handler);

@@ -13,7 +13,6 @@ import 'package:dhabayih_lmamlaka/core/widgets/responsive_layout.dart';
 import 'package:dhabayih_lmamlaka/generated/l10n.dart';
 import '../manager/auth_cubit.dart';
 import '../manager/auth_state.dart';
-import '../../domain/entities/user_type.dart';
 
 class OtpScreen extends StatefulWidget {
   final String email;
@@ -198,11 +197,7 @@ class _OtpScreenState extends State<OtpScreen> {
             ),
           );
         } else if (state is AuthAuthenticated) {
-          if (state.user.userType == UserType.admin) {
-            context.go(Routes.adminDashboard);
-          } else {
-            context.go(Routes.home);
-          }
+          context.go(Routes.home);
         }
       },
       child: Scaffold(

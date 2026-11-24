@@ -6,7 +6,7 @@ import '../models/user_model.dart';
 
 abstract class AuthRemoteDataSource {
   Future<void> login(String email);
-  Future<void> register(String email);
+  Future<void> register(String email, {String? name});
   Future<UserModel> verifyLoginOtp(String email, String otp);
   Future<UserModel> verifyRegisterOtp(String email, String otp);
   Future<void> registerDevice({
@@ -38,7 +38,7 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
   }
 
   @override
-  Future<void> register(String email) async {
+  Future<void> register(String email, {String? name}) async {
     try {
       final isPhone = !email.contains('@');
       await dio.post(ServerStrings.register, data: {
@@ -46,6 +46,7 @@ class AuthRemoteDataSourceImpl with DioErrorHandler implements AuthRemoteDataSou
         'phone': email,
         'identifier': email,
         'channel': isPhone ? 'sms' : 'email',
+        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       });
     } on DioException catch (e) {
       throw handleDioError(e);

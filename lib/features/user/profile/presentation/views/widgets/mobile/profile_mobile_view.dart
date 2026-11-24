@@ -1,5 +1,10 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:dhabayih_lmamlaka/core/widgets/skeleton_loading.dart';
+import 'package:dhabayih_lmamlaka/features/user/home/presentation/views/widgets/kingdom/kingdom_sheets.dart';
 import 'package:dhabayih_lmamlaka/features/user/profile/domain/entities/profile.dart';
+import '../about_us_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -247,9 +252,6 @@ class ProfileMobileView extends StatelessWidget {
 
   Widget _buildLoadedBody(BuildContext context, UserProfile profile) {
     final authState = context.read<AuthCubit>().state;
-    final bool isAdmin = (authState is AuthAuthenticated && authState.user.userType == UserType.admin) ||
-        profile.userType.trim().toLowerCase() == 'admin';
-
     final avatar = profile.avatarUrl.isNotEmpty
         ? (profile.avatarUrl.startsWith('http')
               ? profile.avatarUrl
@@ -307,7 +309,7 @@ class ProfileMobileView extends StatelessWidget {
 
           const SizedBox(height: 20),
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: colorScheme.primaryContainer,
               borderRadius: BorderRadius.circular(22),
@@ -315,40 +317,122 @@ class ProfileMobileView extends StatelessWidget {
                 color: colorScheme.primary.withValues(alpha: 0.15),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Column(
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Row(
                   children: [
-                    Text(
-                      S.of(context).loyalty_points,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => showKingdomWalletSheet(
+                          context,
+                          balance: 0,
+                          loyaltyPoints: profile.loyaltyPoints,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surface.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primary.withValues(alpha: 0.12),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.account_balance_wallet_rounded,
+                                  color: colorScheme.primary,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isAr ? 'رصيد المحفظة' : 'Wallet Balance',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    Text(
+                                      isAr ? 'شحن المحفظة' : 'Top Up',
+                                      style: theme.textTheme.titleSmall?.copyWith(
+                                        color: colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      S.of(context).points_count(profile.loyaltyPoints),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.bold,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => showKingdomLoyaltySheet(
+                          context,
+                          balance: 0,
+                          loyaltyPoints: profile.loyaltyPoints,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surface.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFC59A3F).withValues(alpha: 0.16),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.card_giftcard_rounded,
+                                  color: Color(0xFFC59A3F),
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isAr ? 'المكافآت والولاء' : 'Rewards',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    Text(
+                                      S.of(context).points_count(profile.loyaltyPoints),
+                                      style: theme.textTheme.titleSmall?.copyWith(
+                                        color: const Color(0xFF9B7436),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                ),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.account_balance_wallet_rounded,
-                    color: AppColors.primary,
-                    size: 24,
-                  ),
                 ),
               ],
             ),
@@ -475,26 +559,51 @@ class ProfileMobileView extends StatelessWidget {
               const Divider(height: 1),
               _buildSettingsTile(
                 context,
+                icon: Icons.info_outline_rounded,
+                title: isAr ? 'عن ذبائح المملكة' : 'About Dhabayih Al-Mamlaka',
+                subtitle: isAr ? 'تعرف على الشركة وخدماتنا المميزة' : 'Learn about our company & services',
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                onTap: () => AboutUsSheet.show(context),
+              ),
+              const Divider(height: 1),
+              _buildSettingsTile(
+                context,
+                icon: Icons.star_rate_rounded,
+                title: isAr ? 'تقييم التطبيق' : 'Rate Our App',
+                subtitle: isAr ? 'شاركنا تقييمك على متجر التطبيقات' : 'Rate us on the App Store / Google Play',
+                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
+                onTap: () async {
+                  final storeUrl = (!kIsWeb && Platform.isIOS)
+                      ? 'https://apps.apple.com/app/dhabayih-al-mamlaka'
+                      : 'https://play.google.com/store/apps/details?id=com.dhabayih.lmamlaka';
+                  final uri = Uri.parse(storeUrl);
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+              ),
+              const Divider(height: 1),
+              _buildSettingsTile(
+                context,
                 icon: Icons.shield_outlined,
                 title: isAr ? 'سياسة الخصوصية والشروط والأحكام' : 'Privacy Policy & Terms of Service',
                 subtitle: isAr ? 'ضمانات الذبح، التوصيل، وحماية البيانات' : 'Slaughter standards, delivery & data privacy',
                 trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                 onTap: () => context.push(Routes.privacyPolicy),
               ),
-              if (isAdmin) ...[
-                const Divider(height: 1),
-                _buildSettingsTile(
-                  context,
-                  icon: Icons.admin_panel_settings_rounded,
-                  title: isAr ? 'لوحة إدارة التطبيق (الأدمن)' : 'Admin Control Panel (ERP)',
-                  subtitle: isAr ? 'إدارة المنتجات، الطلبات، الأقسام، والكوبونات' : 'Manage products, orders, categories & coupons',
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFFC59A3F)),
-                  onTap: () => context.go(Routes.adminDashboard),
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 22),
+          Text(
+            isAr ? 'تابعنا على منصات التواصل' : 'Follow Us',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const SocialMediaRow(),
+          const SizedBox(height: 28),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Material(

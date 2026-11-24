@@ -357,18 +357,20 @@ class KingdomStoriesSection extends StatelessWidget {
   final List<JabinHighlightEntity> groups;
   final Set<int> viewedUserIds;
   final ValueChanged<int> onGroupTap;
+  final VoidCallback? onAddStoryTap;
 
   const KingdomStoriesSection({
     super.key,
     required this.groups,
     this.viewedUserIds = const {},
     required this.onGroupTap,
+    this.onAddStoryTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final validGroups = groups.where((g) => g.highlights.isNotEmpty).toList();
-    if (validGroups.isEmpty) return const SizedBox.shrink();
+    if (validGroups.isEmpty && onAddStoryTap == null) return const SizedBox.shrink();
 
     final p = KPalette.of(context);
     final pad = kPagePadding(context);
@@ -415,6 +417,10 @@ class KingdomStoriesSection extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (onAddStoryTap != null) ...[
+                  _buildAddStoryItem(context),
+                  if (validGroups.isNotEmpty) const SizedBox(width: 17),
+                ],
                 for (int i = 0; i < validGroups.length; i++) ...[
                   if (i > 0) const SizedBox(width: 17),
                   _buildStoryItem(context, validGroups[i], i),
@@ -423,6 +429,57 @@ class KingdomStoriesSection extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAddStoryItem(BuildContext context) {
+    final p = KPalette.of(context);
+    return KTap(
+      onTap: onAddStoryTap!,
+      radius: BorderRadius.circular(12),
+      semanticLabel: kTr(context, 'إضافة قصة', 'Add Story'),
+      child: SizedBox(
+        width: 75,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 53,
+              height: 53,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: p.red, width: 1.6),
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: p.red.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.add_rounded,
+                  size: 26,
+                  color: p.red,
+                ),
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              kTr(context, 'إضافة قصة', 'Add Story'),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: kText(
+                10,
+                weight: FontWeight.w600,
+                color: p.red,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

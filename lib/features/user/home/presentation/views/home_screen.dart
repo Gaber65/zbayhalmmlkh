@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -31,8 +32,10 @@ import '../../../catalog/domain/entities/product.dart';
 import '../../../favorites/presentation/manager/favorites_cubit.dart';
 import '../../../favorites/presentation/manager/favorites_state.dart';
 import '../../../offers/data/models/offer_model.dart';
+import '../../../profile/presentation/manager/highlight_cubit.dart';
 import '../../../profile/presentation/manager/profile_cubit.dart';
 import '../../../profile/presentation/manager/profile_state.dart';
+import '../../../profile/presentation/views/highlight_editor_screen.dart';
 import '../../domain/entities/home_data.dart';
 import '../manager/home_cubit.dart';
 import '../manager/home_state.dart';
@@ -591,23 +594,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // 3. Customer reviews / grouped stories (#storiesSection — "تجارب العملاء")
         // Moved near the top of the home screen immediately below the main banner.
-        if (storyGroups.isNotEmpty)
-          KingdomStoriesSection(
-            groups: storyGroups,
-            viewedUserIds: _viewedStoryUserIds,
-            onGroupTap: (groupIndex) {
-              showKingdomStorySheet(
-                context,
-                groups: storyGroups,
-                initialGroupIndex: groupIndex,
-                onUserViewed: (userId) {
-                  if (mounted) {
-                    setState(() => _viewedStoryUserIds.add(userId));
-                  }
-                },
-              );
-            },
-          ),
+        Builder(
+          builder: (ctx) {
+            bool isAuth = false;
+            try {
+              isAuth = ctx.watch<AuthCubit>().state is AuthAuthenticated;
+            } catch (_) {}
+            if (storyGroups.isEmpty && !isAuth) return const SizedBox.shrink();
+            return KingdomStoriesSection(
+              groups: storyGroups,
+              viewedUserIds: _viewedStoryUserIds,
+              onAddStoryTap: isAuth ? () => _openAddStoryPicker(ctx) : null,
+              onGroupTap: (groupIndex) {
+                showKingdomStorySheet(
+                  ctx,
+                  groups: storyGroups,
+                  initialGroupIndex: groupIndex,
+                  onUserViewed: (userId) {
+                    if (mounted) {
+                      setState(() => _viewedStoryUserIds.add(userId));
+                    }
+                  },
+                );
+              },
+            );
+          },
+        ),
 
         // 4. Two-column photographic categories (#categoriesSection — all categories visible)
         if (homeData.categories.isNotEmpty)
@@ -834,7 +846,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _performAddToCart(
+  Future<void> _performAddToCart(
     BuildContext context, {
     required Product product,
     required double quantity,
@@ -842,7 +854,7 @@ class _HomeScreenState extends State<HomeScreen> {
     int? cuttingOptionId,
     List<int>? packagingIds,
     List<int>? excludedPartIds,
-  }) {
+  }) async {
     bool isAuthenticated = false;
     try {
       isAuthenticated = context.read<AuthCubit>().state is AuthAuthenticated;
@@ -863,7 +875,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final cartCubit = _resolveCartCubit(context);
     if (cartCubit != null) {
-      cartCubit.addToCart(
+      await cartCubit.addToCart(
         productId: product.id,
         quantity: quantity,
         sizeId: sizeId,
@@ -871,8 +883,125 @@ class _HomeScreenState extends State<HomeScreen> {
         packagingIds: packagingIds,
         excludedPartIds: excludedPartIds,
       );
-      return;
+      if (!context.mounted) return;
+      final cartState = cartCubit.state;
+      if (cartState is CartItemAddError) {
+        _showKingdomToast(context, cartState.message);
+        return;
+      }
+      if (cartState is CartItemAdded) {
+        final totalStr = cartState.cart.total.toStringAsFixed(0);
+        _showKingdomToast(
+          context,
+          kTr(
+            context,
+            'تمت الإضافة إلى سلتك • الإجمالي: $totalStr ر.س',
+            'Added to cart • Total: $totalStr SAR',
+          ),
+        );
+        return;
+      }
     }
+  }
+
+  void _openAddStoryPicker(BuildContext context) {
+    final isAr = kIsAr(context);
+    final cubit = getIt<HighlightCubit>();
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.image_rounded, color: Colors.blue),
+                ),
+                title: Text(
+                  isAr ? 'اختيار صورة من المعرض' : 'Select Image from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+                  if (image != null && context.mounted) {
+                    await Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => BlocProvider.value(
+                          value: cubit,
+                          child: HighlightEditorScreen(
+                            filePath: image.path,
+                            mediaType: 'image',
+                          ),
+                        ),
+                      ),
+                    );
+                    if (context.mounted) {
+                      context.read<HomeCubit>().fetchHomeData();
+                    }
+                  }
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.purple.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.videocam_rounded, color: Colors.purple),
+                ),
+                title: Text(
+                  isAr ? 'اختيار فيديو من المعرض' : 'Select Video from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final video = await ImagePicker().pickVideo(source: ImageSource.gallery);
+                  if (video != null && context.mounted) {
+                    await Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (_) => BlocProvider.value(
+                          value: cubit,
+                          child: HighlightEditorScreen(
+                            filePath: video.path,
+                            mediaType: 'video',
+                          ),
+                        ),
+                      ),
+                    );
+                    if (context.mounted) {
+                      context.read<HomeCubit>().fetchHomeData();
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildErrorState(BuildContext context, String message) {

@@ -18,9 +18,10 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const String notificationSoundName = 'notification_sound';
+  static const String iosNotificationSoundFile = 'notification_sound.caf';
 
   static const AndroidNotificationChannel channel = AndroidNotificationChannel(
-    'high_importance_channel', // id
+    'high_importance_channel_v2', // id (bumped to force custom sound on Android)
     'High Importance Notifications', // name
     description:
         'This channel is used for important notifications.', // description
@@ -30,7 +31,7 @@ class NotificationService {
   );
 
   static const AndroidNotificationChannel adminOrderChannel = AndroidNotificationChannel(
-    'admin_orders_channel', // id
+    'admin_orders_channel_v2', // id
     'طلبات الأدمن الفورية (Admin Orders)', // name
     description: 'قناة تنبيهات الطلبات الجديدة وتحديثاتها لإدارة المتجر',
     importance: Importance.max,
@@ -141,12 +142,12 @@ class NotificationService {
       });
     }
 
-    if (notification != null && android != null) {
+    if (notification != null) {
       String? bigPicturePath;
       BigPictureStyleInformation? bigPictureStyleInformation;
 
       // Extract image URL from either FCM payload or data
-      String? imageUrl = android.imageUrl ?? message.data['image'];
+      String? imageUrl = android?.imageUrl ?? message.data['image'];
 
       if (imageUrl != null && imageUrl.isNotEmpty) {
         bigPicturePath = await _downloadAndSaveFile(imageUrl, 'bigPicture.jpg');
@@ -197,7 +198,7 @@ class NotificationService {
             presentAlert: true,
             presentBadge: true,
             presentSound: true,
-            sound: '$notificationSoundName.wav',
+            sound: iosNotificationSoundFile,
           ),
         ),
         payload: message.data.toString(),
@@ -246,7 +247,7 @@ class NotificationService {
           presentAlert: true,
           presentBadge: true,
           presentSound: true,
-          sound: '$notificationSoundName.wav',
+          sound: iosNotificationSoundFile,
         ),
       ),
     );
